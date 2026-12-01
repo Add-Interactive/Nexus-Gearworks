@@ -116,6 +116,54 @@ public class GearworksView extends View implements SensorEventListener {
     private float downX, downY, lastTouchY;
     private boolean dragging = false;
     private float ringCx, ringCy, ringR;
+    // ring engine (v0.9): every governed ring eases toward a target
+    // speed; targets re-pick at random intervals and can go negative
+    // — rings slow, surge, and reverse on their own.
+    private static class Gov {
+        double ang, spd, tgt;
+        long next;
+        float max;
+        Gov(float max) { this.max = max; }
+    }
+    private final java.util.Random fxRand = new java.util.Random(7);
+    private long lastFxMs = 0;
+    private void tickGov(Gov g, long now, float dt) {
+        if (now > g.next) {
+            g.tgt = (fxRand.nextDouble() * 2 - 1) * g.max;
+            if (Math.abs(g.tgt) < 1.2) g.tgt = 1.2 * Math.signum(g.tgt == 0 ? 1 : g.tgt);
+            g.next = now + 2500 + fxRand.nextInt(4500);
+        }
+        g.spd += (g.tgt - g.spd) * Math.min(1f, dt * 0.9f);
+        g.ang = (g.ang + g.spd * dt) % 360;
+    }
+    private final Gov govSeg1 = new Gov(16), govSeg2 = new Gov(16), govCrown = new Gov(10),
+        govGear = new Gov(12), govChase = new Gov(40);
+    private static class FxRing {
+        int type; float rF, z, thick; int color; Gov gov; float seed;
+        FxRing(int type, float rF, float z, int color, float max, float seed) {
+            this.type = type; this.rF = rF; this.z = z; this.color = color;
+            this.gov = new Gov(max); this.seed = seed;
+        }
+    }
+    private final java.util.List<FxRing> fxRings = new ArrayList<>();
+    private boolean fxBuilt = false;
+    private void buildFxRings() {
+        if (fxBuilt) return;
+        fxBuilt = true;
+        fxRings.add(new FxRing(0, 1.335f, 1.32f, 0xFF22D3EE, 6, 0.1f));   // hairline
+        fxRings.add(new FxRing(9, 1.312f, 1.34f, 0xFF67E8F9, 8, 0.2f));   // pulse wave
+        fxRings.add(new FxRing(0, 1.288f, 1.36f, 0xFF2DD4BF, 6, 0.3f));   // hairline
+        fxRings.add(new FxRing(10, 1.225f, 1.47f, 0xFF9BEAFF, 14, 0.4f)); // dashed (pair A)
+        fxRings.add(new FxRing(1, 1.205f, 1.50f, 0xFFC99A4A, 10, 0.5f));  // beaded circles
+        fxRings.add(new FxRing(2, 1.045f, 1.78f, 0xFF22D3EE, 18, 0.6f));  // flowing dash band
+        fxRings.add(new FxRing(10, 0.945f, 1.92f, 0xFFB388FF, 14, 0.7f)); // dashed (pair B)
+        fxRings.add(new FxRing(3, 0.930f, 1.95f, 0xFF2DD4BF, 12, 0.8f));  // diamond squares
+        fxRings.add(new FxRing(4, 0.900f, 2.00f, 0xFF22D3EE, 9, 0.9f));   // helix braid
+        fxRings.add(new FxRing(5, 0.850f, 2.10f, 0xFFFF8C42, 15, 1.0f));  // morse dot-dash
+        fxRings.add(new FxRing(6, 0.820f, 2.15f, 0xFF9BEAFF, 22, 1.1f));  // comet
+        fxRings.add(new FxRing(7, 0.788f, 2.20f, 0xFFB388FF, 7, 1.2f));   // morph polygon
+        fxRings.add(new FxRing(8, 0.718f, 2.30f, 0xFF67E8F9, 11, 1.3f));  // satellite clusters
+    }
     // 3D icon sphere (v0.6): free tumble, any direction, no limits
     private double sphereYaw = 0.6, spherePitch = 0.35;
     private double sphereYawVel = 0.0016, spherePitchVel = 0;
@@ -1056,6 +1104,16 @@ public class GearworksView extends View implements SensorEventListener {
             longPressFired = true;
             editMode = true;
         }
+        buildFxRings();
+        long fxNow = SystemClock.uptimeMillis();
+        float fxDt = lastFxMs == 0 ? 0.016f : Math.min(0.05f, (fxNow - lastFxMs) / 1000f);
+        lastFxMs = fxNow;
+        tickGov(govSeg1, fxNow, fxDt);
+        tickGov(govSeg2, fxNow, fxDt);
+        tickGov(govCrown, fxNow, fxDt);
+        tickGov(govGear, fxNow, fxDt);
+        tickGov(govChase, fxNow, fxDt);
+        for (FxRing fr : fxRings) tickGov(fr.gov, fxNow, fxDt);
         editProg += ((editMode ? 1f : 0f) - editProg) * 0.18f;
         if (Math.abs((editMode ? 1f : 0f) - editProg) < 0.01f) editProg = editMode ? 1f : 0f;
         float baseCx = W / 2f, baseCy = H * 0.47f;
@@ -1076,27 +1134,37 @@ public class GearworksView extends View implements SensorEventListener {
         // ---- the ring stack (v0.8): every ring on its own depth plane ----
         float tx = baseCx + shiftX(1.45f), ty = baseCy + shiftY(1.45f); // tick crown
         float wx = baseCx + shiftX(1.58f), wy = baseCy + shiftY(1.58f); // gear ring
-        drawTickCrown(c, tx, ty, ringR * 1.24f, ea, t);
-        drawGearRing(c, wx, wy, ringR * 1.155f, ea, t);
+        drawTickCrown(c, tx, ty, ringR * 1.24f, ea, govCrown.ang);
+        drawGearRing(c, wx, wy, ringR * 1.155f, ea, govGear.ang);
         // segmented rings, leaning slightly on their plane
         int[] segCols = {0xFF22D3EE, 0xFFFF8C42, 0xFFB388FF, 0xFF2DD4BF};
+        double gp = t % 4.3;
+        float glitchX = gp < 0.09 ? (float) Math.sin(t * 240) * u * 0.0045f : 0f;
         c.save();
-        c.translate(rx, ry);
+        c.translate(rx + glitchX, ry);
         c.scale(1f, 0.965f);
         c.translate(-rx, -ry);
         for (int ring = 0; ring < 2; ring++) {
             float rr = ringR * (ring == 0 ? 1.10f : 0.97f);
-            double rot = (ring == 0 ? t * 4.0 : -t * 2.6) + (1f - e) * 50.0;
-            pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setStrokeWidth(u * (ring == 0 ? 0.011f : 0.008f));
+            double rot = (ring == 0 ? govSeg1.ang : govSeg2.ang) + (1f - e) * 50.0;
+            float sw = u * (ring == 0 ? 0.011f : 0.008f);
             RectF oval = new RectF(rx - rr, ry - rr, rx + rr, ry + rr);
+            RectF ovalSh = new RectF(oval);
+            ovalSh.offset(0, u * 0.0028f);
+            pStroke.setStyle(Paint.Style.STROKE);
             for (int k = 0; k < 18; k++) {
                 int col = segCols[(k + ring * 2) % segCols.length];
-                pStroke.setColor(Color.argb((int) (190 * ea), Color.red(col), Color.green(col), Color.blue(col)));
+                // bevel/shadow pass: wider, darker, dropped
+                pStroke.setStrokeWidth(sw * 1.7f);
+                pStroke.setColor(Color.argb((int) (85 * ea), 0, 0, 0));
+                c.drawArc(ovalSh, (float) rot + k * 20f, 11f, false, pStroke);
+                pStroke.setStrokeWidth(sw);
+                pStroke.setColor(Color.argb((int) (195 * ea), Color.red(col), Color.green(col), Color.blue(col)));
                 c.drawArc(oval, (float) rot + k * 20f, 11f, false, pStroke);
             }
         }
         c.restore();
+        drawFxRings(c, baseCx, baseCy, ea, t);
         // traveling nodes with arc trails, riding the outer segment ring
         pStroke.setStyle(Paint.Style.STROKE);
         for (int k = 0; k < 3; k++) {
@@ -1117,7 +1185,7 @@ public class GearworksView extends View implements SensorEventListener {
         float hx = baseCx + shiftX(1.90f), hy = baseCy + shiftY(1.90f);
         p.setStyle(Paint.Style.FILL);
         for (int k = 0; k < 36; k++) {
-            double ca = Math.toRadians(k * 10);
+            double ca = Math.toRadians(k * 10 + govChase.ang);
             float pulse = (float) Math.pow(0.5 + 0.5 * Math.sin(t * 2.4 - k * 0.62), 3);
             p.setColor(Color.argb((int) ((36 + 190 * pulse) * ea), 0x67, 0xE8, 0xF9));
             c.drawCircle(hx + (float) Math.cos(ca) * ringR * 0.885f, hy + (float) Math.sin(ca) * ringR * 0.885f,
@@ -1222,10 +1290,196 @@ public class GearworksView extends View implements SensorEventListener {
         drawMotes(c, ea, t, baseCx, baseCy);
     }
 
+    // ---------- the FX ring stack (v0.9): ten more ring effects ----------
+    private void drawFxRings(Canvas c, float baseCx, float baseCy, float ea, double t) {
+        for (FxRing fr : fxRings) {
+            float cx = baseCx + shiftX(fr.z), cy = baseCy + shiftY(fr.z);
+            float R = ringR * fr.rF;
+            double ang = fr.gov.ang;
+            int col = fr.color;
+            int cr = Color.red(col), cg = Color.green(col), cb = Color.blue(col);
+            switch (fr.type) {
+                case 0: { // hairline shimmer
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
+                    pStroke.setColor(Color.argb((int) (80 * ea), cr, cg, cb));
+                    c.drawCircle(cx, cy, R, pStroke);
+                    break;
+                }
+                case 9: { // pulse wave: radius ripples as it turns
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
+                    pStroke.setColor(Color.argb((int) (95 * ea), cr, cg, cb));
+                    Path wp = new Path();
+                    for (int k = 0; k <= 72; k++) {
+                        double a = Math.toRadians(k * 5);
+                        float rr = R * (1f + 0.011f * (float) Math.sin(3 * a - Math.toRadians(ang) * 3 + fr.seed * 9));
+                        float px = cx + (float) Math.cos(a) * rr, py = cy + (float) Math.sin(a) * rr;
+                        if (k == 0) wp.moveTo(px, py); else wp.lineTo(px, py);
+                    }
+                    c.drawPath(wp, pStroke);
+                    break;
+                }
+                case 10: { // fine dashed ring
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0026f));
+                    pStroke.setColor(Color.argb((int) (130 * ea), cr, cg, cb));
+                    RectF ov = new RectF(cx - R, cy - R, cx + R, cy + R);
+                    for (int k = 0; k < 30; k++)
+                        c.drawArc(ov, (float) ang + k * 12f, 6.5f, false, pStroke);
+                    break;
+                }
+                case 1: { // beaded ring: small circles, alternating sizes
+                    p.setStyle(Paint.Style.FILL);
+                    for (int k = 0; k < 28; k++) {
+                        double a = Math.toRadians(ang + k * (360.0 / 28));
+                        boolean big = k % 2 == 0;
+                        p.setColor(Color.argb((int) ((big ? 175 : 120) * ea), cr, cg, cb));
+                        c.drawCircle(cx + (float) Math.cos(a) * R, cy + (float) Math.sin(a) * R,
+                            u * (big ? 0.0052f : 0.0034f), p);
+                    }
+                    break;
+                }
+                case 2: { // flowing dash band: thick, beveled, lit from above
+                    float thick = u * 0.030f;
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    // drop shadow
+                    pStroke.setStrokeWidth(thick);
+                    pStroke.setColor(Color.argb((int) (80 * ea), 0, 0, 0));
+                    c.drawCircle(cx, cy + u * 0.005f, R, pStroke);
+                    // beveled body (vertical light gradient)
+                    Shader bev = new LinearGradient(0, cy - R - thick, 0, cy + R + thick,
+                        new int[]{Color.argb((int) (215 * ea), 0xBF, 0xF3, 0xFF),
+                                  Color.argb((int) (150 * ea), 0x1B, 0x6E, 0x8C),
+                                  Color.argb((int) (190 * ea), 0x0A, 0x2A, 0x3A)},
+                        new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+                    pStroke.setShader(bev);
+                    c.drawCircle(cx, cy, R, pStroke);
+                    pStroke.setShader(null);
+                    // pattern flowing through the band
+                    RectF ov = new RectF(cx - R, cy - R, cx + R, cy + R);
+                    pStroke.setStrokeWidth(thick * 0.44f);
+                    pStroke.setColor(Color.argb((int) (150 * ea), 0xD9, 0xFA, 0xFF));
+                    for (int k = 0; k < 12; k++)
+                        c.drawArc(ov, (float) (ang * 1.7) + k * 30f, 15f, false, pStroke);
+                    // bevel edge lines: bright top rim, dark bottom rim
+                    pStroke.setStrokeWidth(Math.max(1.1f, u * 0.0018f));
+                    pStroke.setColor(Color.argb((int) (150 * ea), 0xFF, 0xFF, 0xFF));
+                    c.drawCircle(cx, cy, R - thick * 0.52f, pStroke);
+                    pStroke.setColor(Color.argb((int) (130 * ea), 0, 0, 0));
+                    c.drawCircle(cx, cy, R + thick * 0.52f, pStroke);
+                    break;
+                }
+                case 3: { // diamond squares, each spinning on its own axis
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.3f, u * 0.0022f));
+                    pStroke.setColor(Color.argb((int) (165 * ea), cr, cg, cb));
+                    float sq = u * 0.0105f;
+                    for (int k = 0; k < 16; k++) {
+                        double a = Math.toRadians(ang + k * 22.5);
+                        float px = cx + (float) Math.cos(a) * R, py = cy + (float) Math.sin(a) * R;
+                        c.save();
+                        c.translate(px, py);
+                        c.rotate((float) (t * 46 + k * 24));
+                        c.drawRect(-sq / 2f, -sq / 2f, sq / 2f, sq / 2f, pStroke);
+                        c.restore();
+                    }
+                    break;
+                }
+                case 4: { // helix braid: two sine rings woven through each other
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
+                    for (int s = 0; s < 2; s++) {
+                        pStroke.setColor(s == 0
+                            ? Color.argb((int) (120 * ea), 0x22, 0xD3, 0xEE)
+                            : Color.argb((int) (120 * ea), 0xB3, 0x88, 0xFF));
+                        Path hp = new Path();
+                        for (int k = 0; k <= 72; k++) {
+                            double a = Math.toRadians(k * 5);
+                            float rr = R + u * 0.010f * (float) Math.sin(3 * a + Math.toRadians(ang) * 2 + s * Math.PI + fr.seed * 7);
+                            float px = cx + (float) Math.cos(a) * rr, py = cy + (float) Math.sin(a) * rr;
+                            if (k == 0) hp.moveTo(px, py); else hp.lineTo(px, py);
+                        }
+                        c.drawPath(hp, pStroke);
+                    }
+                    break;
+                }
+                case 5: { // morse ring: dots and dashes flowing
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0032f));
+                    pStroke.setColor(Color.argb((int) (160 * ea), cr, cg, cb));
+                    RectF ov = new RectF(cx - R, cy - R, cx + R, cy + R);
+                    int[] pat = {1, 0, 2, 0, 1, 1, 0, 2, 1, 0, 1, 2, 0, 1, 0, 2, 2, 0, 1, 0};
+                    float cursor = (float) ang;
+                    for (int u2 : pat) {
+                        if (u2 == 1) { c.drawArc(ov, cursor, 4f, false, pStroke); cursor += 9f; }
+                        else if (u2 == 2) { c.drawArc(ov, cursor, 13f, false, pStroke); cursor += 18f; }
+                        else cursor += 7f;
+                    }
+                    break;
+                }
+                case 6: { // comet: bright head, long fading tail
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    RectF ov = new RectF(cx - R, cy - R, cx + R, cy + R);
+                    for (int s = 0; s < 14; s++) {
+                        pStroke.setStrokeWidth(u * 0.0045f * (1f - s / 16f));
+                        pStroke.setColor(Color.argb((int) ((1f - s / 14f) * 170 * ea), cr, cg, cb));
+                        c.drawArc(ov, (float) ang - s * 6f, 5.4f, false, pStroke);
+                    }
+                    float hx2 = cx + (float) Math.cos(Math.toRadians(ang)) * R;
+                    float hy2 = cy + (float) Math.sin(Math.toRadians(ang)) * R;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (70 * ea), cr, cg, cb));
+                    c.drawCircle(hx2, hy2, u * 0.015f, p);
+                    p.setColor(Color.argb((int) (245 * ea), 0xFF, 0xFF, 0xFF));
+                    c.drawCircle(hx2, hy2, u * 0.0068f, p);
+                    break;
+                }
+                case 7: { // morph polygon: hexagon breathing toward a star
+                    float m = 0.5f + 0.5f * (float) Math.sin(t * 0.45 + fr.seed * 5);
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.3f, u * 0.0024f));
+                    pStroke.setColor(Color.argb((int) (135 * ea), cr, cg, cb));
+                    Path pp = new Path();
+                    for (int k = 0; k < 6; k++) {
+                        double a = Math.toRadians(ang + k * 60);
+                        float px = cx + (float) Math.cos(a) * R, py = cy + (float) Math.sin(a) * R;
+                        if (k == 0) pp.moveTo(px, py); else pp.lineTo(px, py);
+                        double am = a + Math.toRadians(30);
+                        float rm = R * (1f - 0.20f * m);
+                        float mx2 = cx + (float) Math.cos(am) * rm, my2 = cy + (float) Math.sin(am) * rm;
+                        pp.lineTo(mx2, my2);
+                    }
+                    pp.close();
+                    c.drawPath(pp, pStroke);
+                    break;
+                }
+                case 8: { // satellite clusters: circle + square + dot, orbiting in threes
+                    p.setStyle(Paint.Style.FILL);
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.1f, u * 0.0018f));
+                    for (int k = 0; k < 3; k++) {
+                        double a = Math.toRadians(ang + k * 120);
+                        float px = cx + (float) Math.cos(a) * R, py = cy + (float) Math.sin(a) * R;
+                        p.setColor(Color.argb((int) (200 * ea), cr, cg, cb));
+                        c.drawCircle(px, py, u * 0.0075f, p);
+                        float ox = (float) Math.cos(a + 0.5) * u * 0.020f, oy = (float) Math.sin(a + 0.5) * u * 0.020f;
+                        pStroke.setColor(Color.argb((int) (170 * ea), cr, cg, cb));
+                        c.drawRect(px + ox - u * 0.005f, py + oy - u * 0.005f, px + ox + u * 0.005f, py + oy + u * 0.005f, pStroke);
+                        float ox2 = (float) Math.cos(a - 0.6) * u * 0.017f, oy2 = (float) Math.sin(a - 0.6) * u * 0.017f;
+                        p.setColor(Color.argb((int) (170 * ea), 0xFF, 0xFF, 0xFF));
+                        c.drawCircle(px + ox2, py + oy2, u * 0.0032f, p);
+                    }
+                    break;
+                }
+                default: break;
+            }
+        }
+    }
+
     /** A fine tick crown turning slowly on its own plane. */
-    private void drawTickCrown(Canvas c, float cx, float cy, float r, float ea, double t) {
+    private void drawTickCrown(Canvas c, float cx, float cy, float r, float ea, double rot) {
         pStroke.setStyle(Paint.Style.STROKE);
-        double rot = t * 1.6;
         for (int k = 0; k < 60; k++) {
             double a = Math.toRadians(rot + k * 6);
             boolean major = k % 5 == 0;
@@ -1238,10 +1492,9 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     /** A brass gear-tooth ring — the hub wearing the movement's own teeth. */
-    private void drawGearRing(Canvas c, float cx, float cy, float r, float ea, double t) {
+    private void drawGearRing(Canvas c, float cx, float cy, float r, float ea, double rot) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (105 * ea), 0xC9, 0x9A, 0x4A));
-        double rot = -t * 2.2;
         float tw = u * 0.010f, th = u * 0.017f;
         for (int k = 0; k < 36; k++) {
             double a = Math.toRadians(rot + k * 10);

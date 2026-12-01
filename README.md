@@ -5,6 +5,29 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.9 — TWENTY EFFECTS (the rings get a governor and a wardrobe)
+
+Jeff asked for imagination, so the rings now run on a **speed
+governor**: every governed ring eases toward a target speed, the
+targets re-pick every few seconds, and some come up negative —
+rings slow, surge, stop, and **reverse direction** on their own.
+The full effect count, twenty to start: (1) segmented color arcs
+with bevel/shadow passes, (2) 60-notch tick crown, (3) brass
+gear-tooth ring, (4) chase-light pulse ring, (5) traveling nodes
+with trails, (6) electron orbit, (7) radar sweep, (8) wireframe
+globe, (9) **flowing dash band** — thick, beveled, lit from above,
+with a pattern streaming through it, (10) **helix braid** — two
+sine rings woven through each other, (11) **beaded ring** of
+small circles, (12) **diamond squares** spinning on their own
+axes, (13) **morph polygon** breathing hexagon→star, (14)
+**pulse-wave ring** rippling as it turns, (15) **morse ring** of
+dots and dashes, (16) **counter-rotating dashed pair**, (17)
+**comet** with a fading tail, (18) **glitch tears** that jump
+the segment stack every few seconds, (19) **hairline shimmer
+set**, (20) **satellite clusters** — a circle, a square and a
+dot orbiting in threes. Thick rings carry drop shadows and
+beveled rims throughout.
+
 ## v0.8 — RINGWORK (the HUD grows its anime detail)
 
 Jeff's references (Rainmeter anime skins) become the hub's new
