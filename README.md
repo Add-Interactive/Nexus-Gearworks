@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.5 — HOLOGRAM (the hub gets depth)
+
+The ring is now a **projected hologram** with real layers of depth:
+a chrome emitter puck on the movement throws a cone of light with
+pulse rings rising through it; a wireframe holo-globe turns behind
+the core; segment rings, globe, core and pods each ride their own
+**parallax layer** (tilt the phone and they separate like glass
+panes); the core ring carries a red/blue chromatic fringe and
+fires an ignition shockwave as it opens; pods **orbit slowly**,
+bob, drop in on open, throw soft shadows onto the ring plane and
+wear glass-dome glints; electron dots streak an inclined orbit;
+dust motes drift up through the beam; and the whole projection
+flickers, just for a frame, every few seconds — because holograms
+do.
+
 ## v0.4 — THE RING (triple-tap home UI)
 
 **Triple-tap the movement** and the home UI wakes, cinematic:

@@ -95,6 +95,7 @@ public class GearworksView extends View implements SensorEventListener {
     private float downX, downY, lastTouchY;
     private boolean dragging = false;
     private float ringCx, ringCy, ringR;
+    private final float[][] motes = new float[42][4];
 
     // day/night phase disc (v0.3): 24h disc, sun + moon, real time
     private float dnCx, dnCy, dnR;
@@ -225,6 +226,13 @@ public class GearworksView extends View implements SensorEventListener {
             double t = i / 220.0, ang = t * Math.PI * 7.5, r = balR * 0.62 * t;
             float x = (float) Math.cos(ang) * (float) r, y = (float) Math.sin(ang) * (float) r;
             if (i == 0) springSpiral.moveTo(x, y); else springSpiral.lineTo(x, y);
+        }
+        Random mr = new Random(31);
+        for (int i = 0; i < motes.length; i++) {
+            motes[i][0] = mr.nextFloat() * 2f - 1f;      // x spread around hub
+            motes[i][1] = 0.010f + mr.nextFloat() * 0.022f; // rise speed
+            motes[i][2] = 0.4f + mr.nextFloat() * 0.9f;  // size/alpha factor
+            motes[i][3] = mr.nextFloat();                // phase
         }
         float mx = u * 0.055f, my = u * 0.055f;
         plateRect.set(-mx, -my, w + mx, h + my);
@@ -892,38 +900,69 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     private void drawRing(Canvas c, float e, double t) {
-        ringCx = W / 2f;
-        ringCy = H * 0.47f;
+        float baseCx = W / 2f, baseCy = H * 0.47f;
         ringR = u * 0.40f * (0.78f + 0.22f * e);
+        // hologram flicker: a brief dip every ~2.7 seconds
+        float flick = (t % 2.7) < 0.055 ? 0.84f : 1f;
+        float ea = e * flick;
+        // depth layers, far to near — each parallaxes against the others
+        float gx = baseCx + shiftX(1.25f), gy = baseCy + shiftY(1.25f);   // globe
+        float rx = baseCx + shiftX(1.70f), ry = baseCy + shiftY(1.70f);   // segment rings
+        float kx = baseCx + shiftX(2.45f), ky = baseCy + shiftY(2.45f);   // core
+        float pcx = baseCx + shiftX(2.95f), pcy = baseCy + shiftY(2.95f); // pods
+        ringCx = kx; ringCy = ky; // core center, for the tap-to-close test
+
+        drawProjector(c, ea, t, baseCx, baseCy);
+        drawHoloGlobe(c, gx, gy, ringR * 0.66f, ea, t);
+
+        // segmented rings on the far hologram plane, leaning slightly
         int[] segCols = {0xFF22D3EE, 0xFFFF8C42, 0xFFB388FF, 0xFF2DD4BF};
-        // segmented outer rings, counter-rotating
+        c.save();
+        c.translate(rx, ry);
+        c.scale(1f, 0.965f);
+        c.translate(-rx, -ry);
         for (int ring = 0; ring < 2; ring++) {
             float rr = ringR * (ring == 0 ? 1.10f : 0.97f);
             double rot = (ring == 0 ? t * 4.0 : -t * 2.6) + (1f - e) * 50.0;
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(u * (ring == 0 ? 0.011f : 0.008f));
-            RectF oval = new RectF(ringCx - rr, ringCy - rr, ringCx + rr, ringCy + rr);
+            RectF oval = new RectF(rx - rr, ry - rr, rx + rr, ry + rr);
             for (int k = 0; k < 18; k++) {
                 int col = segCols[(k + ring * 2) % segCols.length];
-                pStroke.setColor(Color.argb((int) (190 * e), Color.red(col), Color.green(col), Color.blue(col)));
+                pStroke.setColor(Color.argb((int) (190 * ea), Color.red(col), Color.green(col), Color.blue(col)));
                 c.drawArc(oval, (float) rot + k * 20f, 11f, false, pStroke);
             }
         }
-        // glowing cyan core ring (layered strokes = cheap glow)
+        c.restore();
+        drawElectrons(c, rx, ry, ea, t);
+
+        // glowing core ring with a chromatic fringe (hologram aberration)
         float gr = ringR * 0.76f;
         pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(u * 0.011f);
+        pStroke.setColor(Color.argb((int) (55 * ea), 0xFF, 0x3C, 0x50));
+        c.drawCircle(kx - u * 0.0035f, ky, gr, pStroke);
+        pStroke.setColor(Color.argb((int) (55 * ea), 0x3C, 0x78, 0xFF));
+        c.drawCircle(kx + u * 0.0035f, ky, gr, pStroke);
         for (int pass = 0; pass < 3; pass++) {
             pStroke.setStrokeWidth(u * (0.030f - pass * 0.009f));
-            pStroke.setColor(Color.argb((int) ((pass == 0 ? 34 : pass == 1 ? 80 : 215) * e), 0x22, 0xD3, 0xEE));
-            c.drawCircle(ringCx, ringCy, gr, pStroke);
+            pStroke.setColor(Color.argb((int) ((pass == 0 ? 34 : pass == 1 ? 80 : 215) * ea), 0x22, 0xD3, 0xEE));
+            c.drawCircle(kx, ky, gr, pStroke);
         }
-        // center: time + date (tap = close)
+        // opening shockwave as the core ignites
+        if (uiOpen && uiProg > 0.5f && uiProg < 1f) {
+            float sp = (uiProg - 0.5f) / 0.5f;
+            pStroke.setStrokeWidth(u * 0.004f);
+            pStroke.setColor(Color.argb((int) ((1f - sp) * 110 * ea), 0x22, 0xD3, 0xEE));
+            c.drawCircle(kx, ky, ringR * (0.62f + 1.05f * sp), pStroke);
+        }
+        // core disc: time + date (tap = close)
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (175 * e), 4, 9, 16));
-        c.drawCircle(ringCx, ringCy, ringR * 0.60f, p);
+        p.setColor(Color.argb((int) (175 * ea), 4, 9, 16));
+        c.drawCircle(kx, ky, ringR * 0.60f, p);
         pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
-        pStroke.setColor(Color.argb((int) (130 * e), 0x9F, 0xD8, 0xFF));
-        c.drawCircle(ringCx, ringCy, ringR * 0.60f, pStroke);
+        pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
+        c.drawCircle(kx, ky, ringR * 0.60f, pStroke);
         Calendar cal = Calendar.getInstance();
         int h24 = cal.get(Calendar.HOUR_OF_DAY);
         int h12 = h24 % 12;
@@ -936,38 +975,45 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(ringR * 0.335f);
-        p.setColor(Color.argb((int) (255 * e), 0xF2, 0xF7, 0xFF));
+        p.setColor(Color.argb((int) (255 * ea), 0xF2, 0xF7, 0xFF));
         Paint.FontMetrics fm = p.getFontMetrics();
-        c.drawText(time, ringCx, ringCy - (fm.ascent + fm.descent) / 2f - ringR * 0.055f, p);
+        c.drawText(time, kx, ky - (fm.ascent + fm.descent) / 2f - ringR * 0.055f, p);
         p.setTextSize(ringR * 0.105f);
-        p.setColor(Color.argb((int) (205 * e), 0xBF, 0xE3, 0xFF));
-        c.drawText(date, ringCx, ringCy + ringR * 0.30f, p);
+        p.setColor(Color.argb((int) (205 * ea), 0xBF, 0xE3, 0xFF));
+        c.drawText(date, kx, ky + ringR * 0.30f, p);
         p.setTextAlign(Paint.Align.LEFT);
-        // icon pods riding the ring, cascading in
+
+        // icon pods: slow orbit, gentle bob, drop-in on open, real shadows
         int n = slots.size();
         float podR = u * 0.060f;
+        double orbit = t * 4.0; // degrees per second
         for (int i = 0; i < n; i++) {
             Slot s = slots.get(i);
             float ip = clamp(e * 1.6f - i * 0.055f, 0f, 1f);
             if (ip <= 0.01f) { s.x = -9999; continue; }
-            double a = Math.toRadians(90 + i * 360.0 / n);
-            s.x = ringCx + (float) Math.cos(a) * ringR;
-            s.y = ringCy + (float) Math.sin(a) * ringR;
+            double a = Math.toRadians(90 + i * 360.0 / n + orbit);
+            float bob = (float) Math.sin(t * 1.3 + i * 1.7) * u * 0.006f;
+            s.x = pcx + (float) Math.cos(a) * ringR;
+            s.y = pcy + (float) Math.sin(a) * ringR + bob - (1f - ip) * u * 0.06f;
             float pr = podR * (0.5f + 0.5f * ip);
+            // shadow thrown onto the ring plane below-left of the pod
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (120 * ip), 0, 0, 0));
-            c.drawCircle(s.x, s.y + pr * 0.16f, pr, p);
+            p.setColor(Color.argb((int) (95 * ip), 0, 0, 0));
+            c.drawCircle(s.x + (rx - pcx) * 0.45f + u * 0.007f, s.y + u * 0.016f, pr * 0.95f, p);
             p.setColor(Color.argb((int) (215 * ip), 10, 17, 28));
             c.drawCircle(s.x, s.y, pr, p);
             pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0024f));
             pStroke.setColor(Color.argb((int) (180 * ip), 0x9F, 0xD8, 0xFF));
             c.drawCircle(s.x, s.y, pr, pStroke);
+            // glass dome glint
+            pStroke.setColor(Color.argb((int) (95 * ip), 0xFF, 0xFF, 0xFF));
+            c.drawArc(s.x - pr * 0.62f, s.y - pr * 0.62f, s.x + pr * 0.62f, s.y + pr * 0.62f, 195, 80, false, pStroke);
             if (s.isApps) {
                 p.setColor(Color.argb((int) (235 * ip), 0xE8, 0xED, 0xF5));
                 float d = pr * 0.30f, off = pr * 0.34f;
-                for (int gx = -1; gx <= 1; gx++)
-                    for (int gy = -1; gy <= 1; gy++)
-                        c.drawCircle(s.x + gx * off, s.y + gy * off, d * 0.42f, p);
+                for (int gxi = -1; gxi <= 1; gxi++)
+                    for (int gyi = -1; gyi <= 1; gyi++)
+                        c.drawCircle(s.x + gxi * off, s.y + gyi * off, d * 0.42f, p);
             } else if (s.bmp != null) {
                 Paint ip2 = new Paint(Paint.ANTI_ALIAS_FLAG);
                 ip2.setAlpha((int) (255 * ip));
@@ -975,6 +1021,101 @@ public class GearworksView extends View implements SensorEventListener {
                 RectF dst = new RectF(s.x - pr + inset, s.y - pr + inset, s.x + pr - inset, s.y + pr - inset);
                 c.drawBitmap(s.bmp, null, dst, ip2);
             }
+        }
+        drawMotes(c, ea, t, baseCx, baseCy);
+    }
+
+    /** The hologram's source: a chrome emitter puck on the movement,
+     *  a cone of light, and pulse rings rising through the beam. */
+    private void drawProjector(Canvas c, float ea, double t, float baseCx, float baseCy) {
+        float ex = baseCx + shiftX(0.9f);
+        float ey = baseCy + ringR * 1.52f + shiftY(0.9f);
+        float topY = baseCy + ringR * 0.55f;
+        Path cone = new Path();
+        cone.moveTo(ex - u * 0.012f, ey);
+        cone.lineTo(ex + u * 0.012f, ey);
+        cone.lineTo(baseCx + ringR * 0.88f, topY);
+        cone.lineTo(baseCx - ringR * 0.88f, topY);
+        cone.close();
+        Shader beam = new LinearGradient(0, ey, 0, topY,
+            new int[]{Color.argb((int) (34 * ea), 0x22, 0xD3, 0xEE), Color.argb((int) (5 * ea), 0x22, 0xD3, 0xEE)},
+            new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(beam); p.setStyle(Paint.Style.FILL);
+        c.drawPath(cone, p);
+        p.setShader(null);
+        pStroke.setStyle(Paint.Style.STROKE);
+        for (int k = 0; k < 2; k++) {
+            float pr2 = (float) ((t * 0.22 + k * 0.5) % 1.0);
+            float yy = ey - pr2 * (ey - topY);
+            float hw = u * 0.012f + pr2 * ringR * 0.82f;
+            pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
+            pStroke.setColor(Color.argb((int) ((1f - pr2) * 65 * ea), 0x22, 0xD3, 0xEE));
+            c.drawOval(ex - hw, yy - hw * 0.16f, ex + hw, yy + hw * 0.16f, pStroke);
+        }
+        // emitter puck
+        Shader puck = new LinearGradient(ex - u * 0.06f, 0, ex + u * 0.06f, 0,
+            new int[]{0xFF565F70, 0xFFE8EDF5, 0xFF565F70}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(puck);
+        c.drawOval(ex - u * 0.060f, ey - u * 0.016f, ex + u * 0.060f, ey + u * 0.016f, p);
+        p.setShader(null);
+        float pulse = 0.6f + 0.4f * (float) Math.sin(t * 2.4);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (70 * ea * pulse), 0x22, 0xD3, 0xEE));
+        c.drawCircle(ex, ey - u * 0.006f, u * 0.020f, p);
+        p.setColor(Color.argb((int) (235 * ea), 0xBF, 0xF3, 0xFF));
+        c.drawCircle(ex, ey - u * 0.006f, u * 0.0085f, p);
+    }
+
+    /** A wireframe holo-globe turning behind the core. */
+    private void drawHoloGlobe(Canvas c, float gx, float gy, float R, float ea, double t) {
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.1f, u * 0.0016f));
+        for (int i = -2; i <= 2; i++) {
+            float latY = gy + i * R * 0.36f;
+            float wHalf = R * (1f - Math.abs(i) * 0.16f);
+            pStroke.setColor(Color.argb((int) (42 * ea), 0x22, 0xD3, 0xEE));
+            c.drawOval(gx - wHalf, latY - R * 0.15f, gx + wHalf, latY + R * 0.15f, pStroke);
+        }
+        for (int k = 0; k < 6; k++) {
+            double phase = Math.toRadians((t * 12 + k * 30) % 180);
+            float wHalf = (float) Math.abs(Math.cos(phase)) * R;
+            pStroke.setColor(Color.argb((int) (52 * ea), 0x22, 0xD3, 0xEE));
+            c.drawOval(gx - Math.max(wHalf, 0.8f), gy - R, gx + Math.max(wHalf, 0.8f), gy + R, pStroke);
+        }
+        pStroke.setColor(Color.argb((int) (75 * ea), 0x22, 0xD3, 0xEE));
+        c.drawCircle(gx, gy, R, pStroke);
+    }
+
+    /** Three electron dots on an inclined orbit around the rings. */
+    private void drawElectrons(Canvas c, float cx, float cy, float ea, double t) {
+        double incl = Math.toRadians(-18);
+        float cosI = (float) Math.cos(incl), sinI = (float) Math.sin(incl);
+        p.setStyle(Paint.Style.FILL);
+        for (int k = 0; k < 3; k++) {
+            for (int trail = 3; trail >= 0; trail--) {
+                double a = Math.toRadians(t * 46 + k * 120 - trail * 7);
+                float lx = (float) Math.cos(a) * ringR * 1.24f;
+                float ly = (float) Math.sin(a) * ringR * 0.46f;
+                float x = cx + lx * cosI - ly * sinI;
+                float y = cy + lx * sinI + ly * cosI;
+                float fade = (trail == 0) ? 1f : (3 - trail) / 3f * 0.4f;
+                p.setColor(Color.argb((int) (200 * ea * fade), 0x9B, 0xFA, 0xFF));
+                c.drawCircle(x, y, u * (trail == 0 ? 0.0090f : 0.0055f), p);
+            }
+        }
+    }
+
+    /** Dust motes drifting up through the projection, nearest layer. */
+    private void drawMotes(Canvas c, float ea, double t, float baseCx, float baseCy) {
+        p.setStyle(Paint.Style.FILL);
+        float mx = baseCx + shiftX(3.4f), my = baseCy + shiftY(3.4f);
+        for (float[] m : motes) {
+            float cyc = (float) ((t * m[1] + m[3]) % 1.0);
+            float y = my + ringR * 1.25f - cyc * ringR * 2.5f;
+            float x = mx + m[0] * ringR * 1.05f + (float) Math.sin(t * 0.7 + m[3] * 9.0) * u * 0.010f;
+            float endFade = cyc < 0.12f ? cyc / 0.12f : cyc > 0.88f ? (1f - cyc) / 0.12f : 1f;
+            p.setColor(Color.argb((int) (120 * ea * m[2] * endFade), 0xBF, 0xE9, 0xFF));
+            c.drawCircle(x, y, Math.max(1.1f, u * 0.0038f * m[2]), p);
         }
     }
 
