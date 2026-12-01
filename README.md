@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.10 — TRACKBALL (every icon can reach the front)
+
+Jeff's report: some icons couldn't be brought to the front, and
+the front ones weren't big enough. Both traced to the sphere
+rig. The old yaw/pitch math is gone — the ball now turns on an
+**accumulated rotation matrix, axis perpendicular to your drag**
+(the Ghost Lens trackball): pull an icon and it rolls straight
+the way your finger moves, diagonally included, so *every* icon
+can be pulled to the front and left there (the idle cruise now
+only starts after 2.5 s untouched, and a fling keeps its own
+axis as it decays). Size is true perspective now: the same
+scale that moves an icon outward also **swells it — front icons
+run ~8× the radius of the far side**, growing continuously as
+they approach, shrinking and fading hard around the back.
+
 ## v0.9 — TWENTY EFFECTS (the rings get a governor and a wardrobe)
 
 Jeff asked for imagination, so the rings now run on a **speed

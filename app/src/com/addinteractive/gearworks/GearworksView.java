@@ -164,11 +164,37 @@ public class GearworksView extends View implements SensorEventListener {
         fxRings.add(new FxRing(7, 0.788f, 2.20f, 0xFFB388FF, 7, 1.2f));   // morph polygon
         fxRings.add(new FxRing(8, 0.718f, 2.30f, 0xFF67E8F9, 11, 1.3f));  // satellite clusters
     }
-    // 3D icon sphere (v0.6): free tumble, any direction, no limits
-    private double sphereYaw = 0.6, spherePitch = 0.35;
-    private double sphereYawVel = 0.0016, spherePitchVel = 0;
+    // 3D icon sphere: TRUE TRACKBALL (v0.10) — an accumulated 3x3
+    // rotation matrix; a drag rotates the ball around the axis
+    // perpendicular to the drag, so any icon can be pulled straight
+    // to the front (the Ghost Lens rig). No clamps, no snap-back.
+    private float[] rotM = null;
+    private float spinAxX = 0, spinAxY = 1;
+    private double spinVel = 0;
+    private long lastSpinMs = 0;
     private boolean touchDown = false;
     private float lastTouchX;
+
+    private static float[] axisAngle(float ax, float ay, float az, double ang) {
+        double c = Math.cos(ang), s = Math.sin(ang), ic = 1 - c;
+        return new float[]{
+            (float) (c + ax * ax * ic), (float) (ax * ay * ic - az * s), (float) (ax * az * ic + ay * s),
+            (float) (ay * ax * ic + az * s), (float) (c + ay * ay * ic), (float) (ay * az * ic - ax * s),
+            (float) (az * ax * ic - ay * s), (float) (az * ay * ic + ax * s), (float) (c + az * az * ic)};
+    }
+
+    private static float[] matMul(float[] A, float[] B) {
+        float[] R = new float[9];
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                R[r * 3 + c] = A[r * 3] * B[c] + A[r * 3 + 1] * B[3 + c] + A[r * 3 + 2] * B[6 + c];
+        return R;
+    }
+
+    private void applyRot(float ax, float ay, double ang) {
+        if (rotM == null) rotM = matMul(axisAngle(0, 1, 0, 0.6), axisAngle(1, 0, 0, 0.35));
+        rotM = matMul(axisAngle(ax, ay, 0, ang), rotM);
+    }
     // hub gear cluster (v0.6): indices into gears[], scene pass skips them
     private int hubGearStart = -1;
     private float hubSat1Ox, hubSat1Oy, hubSat2Ox, hubSat2Oy;
@@ -1236,31 +1262,30 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setStrokeCap(Paint.Cap.BUTT);
         drawTelemetry(c, kx, ky, ea);
 
-        // ---- 3D icon sphere: fibonacci ball, free tumble ----
+        // ---- 3D icon sphere: fibonacci ball on a trackball rig ----
+        if (rotM == null) applyRot(0, 0, 0);
         if (!touchDown) {
-            sphereYaw += sphereYawVel;
-            spherePitch += spherePitchVel;
-            sphereYawVel *= 0.95;
-            spherePitchVel *= 0.90;
-            if (Math.abs(sphereYawVel) < 0.0016) sphereYawVel = 0.0016; // idle cruise
+            if (spinVel > 0.0011) {
+                applyRot(spinAxX, spinAxY, spinVel);
+                spinVel *= 0.95;
+            } else if (SystemClock.uptimeMillis() - lastSpinMs > 2500) {
+                applyRot(0, 1, 0.0011); // idle cruise, only when left alone
+            }
         }
         int n = slots.size() + (editProg > 0.03f ? 1 : 0);
-        float podR = u * 0.060f * (n <= 12 ? 1f : Math.max(0.66f, 12.5f / n));
-        double cosY = Math.cos(sphereYaw), sinY = Math.sin(sphereYaw);
-        double cosP = Math.cos(spherePitch), sinP = Math.sin(spherePitch);
+        float podR = u * 0.058f * (n <= 12 ? 1f : Math.max(0.66f, 12.5f / n));
         float[] sx = new float[n], sy = new float[n], sz = new float[n];
         for (int i = 0; i < n; i++) {
             double yy = n > 1 ? 1.0 - (i / (double) (n - 1)) * 2.0 : 0;
             double rr = Math.sqrt(Math.max(0, 1 - yy * yy));
             double th = i * 2.399963;
-            double bx = Math.cos(th) * rr, bz = Math.sin(th) * rr;
-            double y1 = yy * cosP - bz * sinP;
-            double z1 = yy * sinP + bz * cosP;
-            double x2 = bx * cosY + z1 * sinY;
-            double z2 = -bx * sinY + z1 * cosY;
-            double persp = 1.0 / (1.0 + 0.45 * z2);
-            sx[i] = pcx + (float) (x2 * ringR * 1.04 * persp);
-            sy[i] = pcy + (float) (y1 * ringR * 1.04 * persp);
+            double bx = Math.cos(th) * rr, by = yy, bz = Math.sin(th) * rr;
+            double x2 = rotM[0] * bx + rotM[1] * by + rotM[2] * bz;
+            double y2 = rotM[3] * bx + rotM[4] * by + rotM[5] * bz;
+            double z2 = rotM[6] * bx + rotM[7] * by + rotM[8] * bz;
+            double s = 1.0 / (1.0 - 0.42 * z2); // perspective: front swells, back shrinks
+            sx[i] = pcx + (float) (x2 * ringR * 1.02 * s);
+            sy[i] = pcy + (float) (y2 * ringR * 1.02 * s);
             sz[i] = (float) z2;
         }
         Integer[] order = new Integer[n];
@@ -1686,8 +1711,8 @@ public class GearworksView extends View implements SensorEventListener {
         }
         float d = (z + 1f) / 2f;                       // 0 back, 1 front
         float smooth = d * d * (3f - 2f * d);
-        float af = (0.20f + 0.80f * smooth) * ip * bp;
-        float pr = podR * (0.40f + 1.00f * smooth) * (0.5f + 0.5f * ip) * (0.35f + 0.65f * bp);
+        float af = (0.10f + 0.90f * (float) Math.pow(smooth, 1.4)) * ip * bp;
+        float pr = podR * (0.40f + 0.95f * smooth) * (float) (1.0 / (1.0 - 0.42 * z)) * (0.5f + 0.5f * ip) * (0.35f + 0.65f * bp);
         s.x = x; s.y = y; s.front = z > -0.05f; s.hitR = pr;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (200 * af), 10, 17, 28));
@@ -1850,10 +1875,16 @@ public class GearworksView extends View implements SensorEventListener {
                     float dx = x - lastTouchX, dy2 = y - lastTouchY;
                     if (Math.hypot(x - downX, y - downY) > u * 0.025f) dragging = true;
                     if (dragging) {
-                        sphereYaw += dx * 0.007;
-                        spherePitch += dy2 * 0.007;
-                        sphereYawVel = dx * 0.007;
-                        spherePitchVel = dy2 * 0.007;
+                        float len = (float) Math.hypot(dx, dy2);
+                        if (len > 0.5f) {
+                            // axis perpendicular to the drag: the ball
+                            // rolls the way your finger pulls it
+                            float ax = -dy2 / len, ay = dx / len;
+                            applyRot(ax, ay, len * 0.0075);
+                            spinAxX = ax; spinAxY = ay;
+                            spinVel = len * 0.0075;
+                            lastSpinMs = SystemClock.uptimeMillis();
+                        }
                     }
                     lastTouchX = x; lastTouchY = y;
                 }
