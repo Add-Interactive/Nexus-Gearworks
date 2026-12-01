@@ -410,10 +410,10 @@ public class GearworksView extends View implements SensorEventListener {
         }
         drawBarrelBridge(c);
         drawContactShadow(c, dnCx, dnCy, dnR * 1.1f, null);
-        drawDayNight(c);
         drawFlipClock(c);
         drawSeconds(c, t);
         drawBalance(c, t);
+        drawDayNight(c); // v0.15.1: front-most, over the other wheels
         drawSweep(c, t);
         p.setShader(vignette); p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
@@ -924,8 +924,14 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setColor(0xFFE3B341);
         c.drawLine(x, y, sx, sy, pStroke);
         c.drawLine(x, y, mx, my, pStroke);
-        drawSun(c, sx, sy, u * 0.030f);
-        drawMoon(c, mx, my, u * 0.027f);
+        drawOrbitChart(c, x, y, R, cal);
+        // drop shadows first, then the bodies — big and front-most
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(95, 0, 0, 0));
+        c.drawCircle(sx + u * 0.007f, sy + u * 0.011f, u * 0.058f, p);
+        c.drawCircle(mx + u * 0.006f, my + u * 0.010f, u * 0.040f, p);
+        drawSun(c, sx, sy, u * 0.042f);
+        drawMoon(c, mx, my, u * 0.037f);
         // pivot: gold collar + ruby jewel
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xFFC9A227);
@@ -934,6 +940,73 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawCircle(x, y, u * 0.0062f, p);
         p.setColor(0xFFFF8FA3);
         c.drawCircle(x - u * 0.0022f, y - u * 0.0022f, u * 0.0022f, p);
+    }
+
+    /** The orbital chart under the rods: sun at the centre, the
+     *  Earth globe orbiting it (angle from the day of the year),
+     *  and the moon orbiting the Earth (angle from the real lunar
+     *  phase, reckoned from the 2000-01-06 new moon). */
+    private void drawOrbitChart(Canvas c, float x, float y, float R, Calendar cal) {
+        float eR = R * 0.66f;
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0014f));
+        pStroke.setColor(0x40E8EDF5);
+        c.drawCircle(x, y, eR, pStroke);
+        double yearFrac = (cal.get(Calendar.DAY_OF_YEAR) - 1) / 365.25;
+        double ea = yearFrac * Math.PI * 2 - Math.PI / 2;
+        float ex = x + (float) Math.cos(ea) * eR, ey = y + (float) Math.sin(ea) * eR;
+        // connector hairline sun->earth
+        pStroke.setColor(0x2EE8EDF5);
+        c.drawLine(x, y, ex, ey, pStroke);
+        // moon orbit around the earth
+        pStroke.setColor(0x38E8EDF5);
+        float mOrb = u * 0.034f;
+        c.drawCircle(ex, ey, mOrb, pStroke);
+        long days = (cal.getTimeInMillis() - 947183040000L) / 86400000L; // since 2000-01-06.6
+        double phase = (days % 2953) / 2953.0 * 0.0 + ((days / 100.0) % 29.53059) / 29.53059;
+        double sunDir = Math.atan2(y - ey, x - ex);
+        double ma = sunDir + phase * Math.PI * 2;
+        float mxx = ex + (float) Math.cos(ma) * mOrb, myy = ey + (float) Math.sin(ma) * mOrb;
+        drawEarthGlobe(c, ex, ey, u * 0.020f, sunDir);
+        // chart moon: small shaded sphere
+        p.setStyle(Paint.Style.FILL);
+        Shader mf = new android.graphics.RadialGradient(mxx - u * 0.003f, myy - u * 0.003f, u * 0.011f,
+            new int[]{0xFFF7F9FF, 0xFFA9B3C9}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(mf);
+        c.drawCircle(mxx, myy, u * 0.0075f, p);
+        p.setShader(null);
+        // the chart's own sun at the pivot (under the jewel)
+        drawSun(c, x, y, u * 0.015f);
+    }
+
+    /** A little Earth: ocean shading lit from the sun's direction,
+     *  continent blobs, an ice cap and a specular glint. */
+    private void drawEarthGlobe(Canvas c, float x, float y, float r, double sunDir) {
+        float lx = x + (float) Math.cos(sunDir) * r * 0.45f, ly = y + (float) Math.sin(sunDir) * r * 0.45f;
+        p.setStyle(Paint.Style.FILL);
+        Shader oc = new android.graphics.RadialGradient(lx, ly, r * 1.5f,
+            new int[]{0xFF7FC4EA, 0xFF2E6DA8, 0xFF122E52}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(oc);
+        c.drawCircle(x, y, r, p);
+        p.setShader(null);
+        c.save();
+        Path clip = new Path();
+        clip.addCircle(x, y, r * 0.98f, Path.Direction.CW);
+        c.clipPath(clip);
+        p.setColor(0xFF5E9E5F);
+        c.drawOval(x - r * 0.62f, y - r * 0.42f, x - r * 0.05f, y + r * 0.10f, p);
+        c.drawOval(x + r * 0.10f, y + r * 0.05f, x + r * 0.66f, y + r * 0.62f, p);
+        p.setColor(0xFF8FAE6B);
+        c.drawOval(x + r * 0.18f, y - r * 0.55f, x + r * 0.58f, y - r * 0.12f, p);
+        p.setColor(0xEAF4F8FF);
+        c.drawOval(x - r * 0.30f, y - r * 1.02f, x + r * 0.34f, y - r * 0.66f, p);
+        c.restore();
+        p.setColor(Color.argb(110, 0xFF, 0xFF, 0xFF));
+        c.drawCircle(lx - (float) Math.cos(sunDir) * r * 0.10f, ly - (float) Math.sin(sunDir) * r * 0.10f, r * 0.16f, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, r * 0.07f));
+        pStroke.setColor(0x8C9FD8FF);
+        c.drawCircle(x, y, r * 0.99f, pStroke);
     }
 
     /** Ornate sun: alternating long/short spikes, gradient face,
@@ -980,6 +1053,12 @@ public class GearworksView extends View implements SensorEventListener {
         }
         p.setColor(0xFFFFF6BC);
         c.drawCircle(x - r * 0.25f, y - r * 0.28f, r * 0.30f, p);
+        // spherical shading: lit upper-left, warm shadow at the limb
+        Shader limb = new android.graphics.RadialGradient(x - r * 0.35f, y - r * 0.35f, r * 1.45f,
+            new int[]{0x00FFFFFF, 0x00FFFFFF, 0x59A34E00}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(limb);
+        c.drawCircle(x, y, r, p);
+        p.setShader(null);
     }
 
     /** Crescent moon with craters: earthshine disc, crescent carved
@@ -1010,6 +1089,17 @@ public class GearworksView extends View implements SensorEventListener {
             p.setColor(0xFFA9B3C9);
             c.drawCircle(cxp, cyp, crr * 0.55f, p);
         }
+        c.restore();
+        // spherical shading over the whole disc
+        c.save();
+        Path dclip = new Path();
+        dclip.addCircle(x, y, r, Path.Direction.CW);
+        c.clipPath(dclip);
+        Shader sph = new android.graphics.RadialGradient(x - r * 0.38f, y - r * 0.38f, r * 1.55f,
+            new int[]{0x47FFFFFF, 0x00FFFFFF, 0x8C0A0C18}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(sph); p.setStyle(Paint.Style.FILL);
+        c.drawCircle(x, y, r, p);
+        p.setShader(null);
         c.restore();
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1f, r * 0.06f));

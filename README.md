@@ -5,6 +5,17 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.15.1 — front-most, with the globe chart
+
+Jeff: the sun and moon read flat and sat behind the works.
+They're bigger now, drawn front-most over everything in the
+bottom of the movement, with drop shadows and spherical
+shading (lit upper-left, shadowed limb). Under the rods, a
+globe chart: the sun at the centre, the Earth globe orbiting
+it by the day of the year — ocean shading lit from the sun,
+continents, ice cap — and the moon orbiting the Earth by the
+real lunar phase.
+
 ## v0.15 — the orrery
 
 Jeff: the day/night indicator becomes a little orrery. An
