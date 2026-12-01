@@ -5,6 +5,13 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.11.1 — hub position correction
+
+Jeff: v0.11 dropped the hub too far. It only needed to move
+~50px — the centre is back to basically screen centre, just a
+touch below the original spot. Everything else from v0.11
+(beam gone, gear train) unchanged.
+
 ## v0.11 — GEAR TRAIN (the hub drops, the beam goes, the rings grow teeth)
 
 Three of Jeff's calls in one build. **The projection beam is

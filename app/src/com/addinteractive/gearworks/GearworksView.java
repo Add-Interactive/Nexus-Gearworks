@@ -1139,11 +1139,11 @@ public class GearworksView extends View implements SensorEventListener {
         editProg += ((editMode ? 1f : 0f) - editProg) * 0.18f;
         if (Math.abs((editMode ? 1f : 0f) - editProg) < 0.01f) editProg = editMode ? 1f : 0f;
         float baseCx = W / 2f;
-        // v0.11: the hub drops to where the projector puck used to
-        // sit (old centre + ringR*1.52 at the old 0.40u size), so it
-        // lines up with the movement below; ringR slims to 0.365u so
-        // the wider gear train still fits the screen width.
-        float baseCy = H * 0.47f + u * 0.608f;
+        // v0.11 dropped the hub to the old puck spot; Jeff: too far —
+        // v0.11.1 puts it back to basically screen centre, just ~50px
+        // below the original spot. ringR stays 0.365u: the gear
+        // train's outer teeth (1.36 x ringR) must fit the width.
+        float baseCy = H * 0.47f + u * 0.05f;
         ringR = u * 0.365f * (0.78f + 0.22f * e);
         // hologram flicker: a brief dip every ~2.7 seconds
         float flick = (t % 2.7) < 0.055 ? 0.84f : 1f;
