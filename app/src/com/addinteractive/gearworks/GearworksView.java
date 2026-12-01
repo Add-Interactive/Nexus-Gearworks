@@ -8,6 +8,11 @@ import android.graphics.drawable.Drawable;
 import android.provider.MediaStore;
 import android.provider.Settings;
 import android.view.MotionEvent;
+import android.app.ActivityManager;
+import android.content.IntentFilter;
+import android.net.wifi.WifiInfo;
+import android.net.wifi.WifiManager;
+import android.os.BatteryManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -80,6 +85,10 @@ public class GearworksView extends View implements SensorEventListener {
     private boolean uiOpen = false, gridOpen = false;
     private boolean editMode = false, pickMode = false;
     private float editProg = 0f, gridProg = 0f;
+    // hub telemetry (v0.8): real data only, refreshed ~1x/sec
+    private int battPct = -1, ramPct = -1;
+    private String upStr = "", wifiStr = "";
+    private long teleMs = 0;
     private long downTimeMs = 0;
     private boolean longPressFired = false;
     private float uiProg = 0f;
@@ -1064,7 +1073,12 @@ public class GearworksView extends View implements SensorEventListener {
         drawProjector(c, ea, t, baseCx, baseCy);
         drawHoloGlobe(c, gx, gy, ringR * 0.66f, ea, t);
 
-        // segmented rings on the far hologram plane, leaning slightly
+        // ---- the ring stack (v0.8): every ring on its own depth plane ----
+        float tx = baseCx + shiftX(1.45f), ty = baseCy + shiftY(1.45f); // tick crown
+        float wx = baseCx + shiftX(1.58f), wy = baseCy + shiftY(1.58f); // gear ring
+        drawTickCrown(c, tx, ty, ringR * 1.24f, ea, t);
+        drawGearRing(c, wx, wy, ringR * 1.155f, ea, t);
+        // segmented rings, leaning slightly on their plane
         int[] segCols = {0xFF22D3EE, 0xFFFF8C42, 0xFFB388FF, 0xFF2DD4BF};
         c.save();
         c.translate(rx, ry);
@@ -1083,6 +1097,32 @@ public class GearworksView extends View implements SensorEventListener {
             }
         }
         c.restore();
+        // traveling nodes with arc trails, riding the outer segment ring
+        pStroke.setStyle(Paint.Style.STROKE);
+        for (int k = 0; k < 3; k++) {
+            double na = t * 30 + k * 120;
+            RectF oval = new RectF(rx - ringR * 1.10f, ry - ringR * 1.10f, rx + ringR * 1.10f, ry + ringR * 1.10f);
+            pStroke.setStrokeWidth(u * 0.011f);
+            pStroke.setColor(Color.argb((int) (110 * ea), 0x9B, 0xFA, 0xFF));
+            c.drawArc(oval, (float) na - 26f, 22f, false, pStroke);
+            float nx = rx + (float) Math.cos(Math.toRadians(na)) * ringR * 1.10f;
+            float ny = ry + (float) Math.sin(Math.toRadians(na)) * ringR * 1.10f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (60 * ea), 0x22, 0xD3, 0xEE));
+            c.drawCircle(nx, ny, u * 0.016f, p);
+            p.setColor(Color.argb((int) (240 * ea), 0xE6, 0xFB, 0xFF));
+            c.drawCircle(nx, ny, u * 0.0075f, p);
+        }
+        // chase lights: a pulse of light running a fine dotted ring
+        float hx = baseCx + shiftX(1.90f), hy = baseCy + shiftY(1.90f);
+        p.setStyle(Paint.Style.FILL);
+        for (int k = 0; k < 36; k++) {
+            double ca = Math.toRadians(k * 10);
+            float pulse = (float) Math.pow(0.5 + 0.5 * Math.sin(t * 2.4 - k * 0.62), 3);
+            p.setColor(Color.argb((int) ((36 + 190 * pulse) * ea), 0x67, 0xE8, 0xF9));
+            c.drawCircle(hx + (float) Math.cos(ca) * ringR * 0.885f, hy + (float) Math.sin(ca) * ringR * 0.885f,
+                u * (0.0032f + 0.0028f * pulse), p);
+        }
         drawElectrons(c, rx, ry, ea, t);
 
         // glowing core ring with a chromatic fringe (hologram aberration)
@@ -1105,6 +1145,29 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setColor(Color.argb((int) ((1f - sp) * 110 * ea), 0x22, 0xD3, 0xEE));
             c.drawCircle(kx, ky, ringR * (0.62f + 1.05f * sp), pStroke);
         }
+        // real-data gauge arcs hugging the core (battery cyan, RAM violet)
+        refreshTelemetry();
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeCap(Paint.Cap.ROUND);
+        if (battPct >= 0) {
+            pStroke.setStrokeWidth(u * 0.0075f);
+            pStroke.setColor(Color.argb((int) (50 * ea), 0x22, 0xD3, 0xEE));
+            c.drawCircle(kx, ky, ringR * 0.685f, pStroke);
+            pStroke.setColor(Color.argb((int) (225 * ea), 0x22, 0xD3, 0xEE));
+            c.drawArc(kx - ringR * 0.685f, ky - ringR * 0.685f, kx + ringR * 0.685f, ky + ringR * 0.685f,
+                -90f, battPct * 3.6f, false, pStroke);
+        }
+        if (ramPct >= 0) {
+            pStroke.setStrokeWidth(u * 0.0055f);
+            pStroke.setColor(Color.argb((int) (45 * ea), 0xB3, 0x88, 0xFF));
+            c.drawCircle(kx, ky, ringR * 0.648f, pStroke);
+            pStroke.setColor(Color.argb((int) (215 * ea), 0xB3, 0x88, 0xFF));
+            c.drawArc(kx - ringR * 0.648f, ky - ringR * 0.648f, kx + ringR * 0.648f, ky + ringR * 0.648f,
+                -90f, ramPct * 3.6f, false, pStroke);
+        }
+        pStroke.setStrokeCap(Paint.Cap.BUTT);
+        drawTelemetry(c, kx, ky, ea);
+
         // ---- 3D icon sphere: fibonacci ball, free tumble ----
         if (!touchDown) {
             sphereYaw += sphereYawVel;
@@ -1127,7 +1190,7 @@ public class GearworksView extends View implements SensorEventListener {
             double z1 = yy * sinP + bz * cosP;
             double x2 = bx * cosY + z1 * sinY;
             double z2 = -bx * sinY + z1 * cosY;
-            double persp = 1.0 / (1.0 + 0.30 * z2);
+            double persp = 1.0 / (1.0 + 0.45 * z2);
             sx[i] = pcx + (float) (x2 * ringR * 1.04 * persp);
             sy[i] = pcy + (float) (y1 * ringR * 1.04 * persp);
             sz[i] = (float) z2;
@@ -1157,6 +1220,98 @@ public class GearworksView extends View implements SensorEventListener {
         }
         drawGhosts(c);
         drawMotes(c, ea, t, baseCx, baseCy);
+    }
+
+    /** A fine tick crown turning slowly on its own plane. */
+    private void drawTickCrown(Canvas c, float cx, float cy, float r, float ea, double t) {
+        pStroke.setStyle(Paint.Style.STROKE);
+        double rot = t * 1.6;
+        for (int k = 0; k < 60; k++) {
+            double a = Math.toRadians(rot + k * 6);
+            boolean major = k % 5 == 0;
+            float len = u * (major ? 0.023f : 0.011f);
+            pStroke.setStrokeWidth(major ? Math.max(1.8f, u * 0.0026f) : Math.max(1.1f, u * 0.0016f));
+            pStroke.setColor(Color.argb((int) ((major ? 165 : 95) * ea), 0x8E, 0xE3, 0xFF));
+            c.drawLine(cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r,
+                cx + (float) Math.cos(a) * (r + len), cy + (float) Math.sin(a) * (r + len), pStroke);
+        }
+    }
+
+    /** A brass gear-tooth ring — the hub wearing the movement's own teeth. */
+    private void drawGearRing(Canvas c, float cx, float cy, float r, float ea, double t) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (105 * ea), 0xC9, 0x9A, 0x4A));
+        double rot = -t * 2.2;
+        float tw = u * 0.010f, th = u * 0.017f;
+        for (int k = 0; k < 36; k++) {
+            double a = Math.toRadians(rot + k * 10);
+            c.save();
+            c.translate(cx + (float) Math.cos(a) * r, cy + (float) Math.sin(a) * r);
+            c.rotate((float) Math.toDegrees(a) + 90f);
+            c.drawRect(-tw / 2f, -th / 2f, tw / 2f, th / 2f, p);
+            c.restore();
+        }
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.1f, u * 0.0018f));
+        pStroke.setColor(Color.argb((int) (70 * ea), 0xC9, 0x9A, 0x4A));
+        c.drawCircle(cx, cy, r - th * 0.7f, pStroke);
+    }
+
+    private void refreshTelemetry() {
+        long now = SystemClock.uptimeMillis();
+        if (now - teleMs < 1000) return;
+        teleMs = now;
+        try {
+            Intent bi = getContext().registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (bi != null) {
+                int lv = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
+                int sc = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
+                if (lv >= 0 && sc > 0) battPct = Math.round(lv * 100f / sc);
+            }
+        } catch (Exception ignored) { }
+        try {
+            ActivityManager am = (ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+            ActivityManager.MemoryInfo mi = new ActivityManager.MemoryInfo();
+            am.getMemoryInfo(mi);
+            if (mi.totalMem > 0) ramPct = (int) Math.round(100.0 * (mi.totalMem - mi.availMem) / mi.totalMem);
+        } catch (Exception ignored) { }
+        long upMin = SystemClock.elapsedRealtime() / 60000;
+        upStr = "UP " + (upMin / 60) + "H " + String.format("%02d", upMin % 60) + "M";
+        try {
+            WifiManager wm = (WifiManager) getContext().getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            WifiInfo wi = wm != null ? wm.getConnectionInfo() : null;
+            int rssi = wi != null ? wi.getRssi() : -127;
+            wifiStr = (rssi > -127 && rssi < 0) ? "WIFI " + rssi + "dBm" : "";
+        } catch (Exception ignored) { wifiStr = ""; }
+    }
+
+    /** Tiny mono readouts at the hub's corners, dot + leader line each. */
+    private void drawTelemetry(Canvas c, float kx, float ky, float ea) {
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextSize(u * 0.0245f);
+        String[] txt = new String[4];
+        txt[0] = battPct >= 0 ? "BAT " + battPct + "%" : "";
+        txt[1] = ramPct >= 0 ? "RAM " + ramPct + "%" : "";
+        txt[2] = upStr;
+        txt[3] = wifiStr;
+        float[][] pos = {{-1.30f, -0.80f}, {1.30f, -0.80f}, {-1.30f, 0.88f}, {1.30f, 0.88f}};
+        for (int i = 0; i < 4; i++) {
+            if (txt[i] == null || txt[i].isEmpty()) continue;
+            float x = kx + pos[i][0] * ringR, y = ky + pos[i][1] * ringR;
+            boolean left = pos[i][0] < 0;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (200 * ea), 0x67, 0xE8, 0xF9));
+            c.drawCircle(x, y, u * 0.0045f, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0014f));
+            pStroke.setColor(Color.argb((int) (120 * ea), 0x67, 0xE8, 0xF9));
+            c.drawLine(x, y, x + (left ? -u * 0.035f : u * 0.035f), y, pStroke);
+            p.setTextAlign(left ? Paint.Align.RIGHT : Paint.Align.LEFT);
+            p.setColor(Color.argb((int) (185 * ea), 0xBF, 0xE9, 0xFF));
+            c.drawText(txt[i], x + (left ? -u * 0.045f : u * 0.045f), y + u * 0.009f, p);
+        }
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
     }
 
     /** The hologram's source: a chrome emitter puck on the movement,
@@ -1218,6 +1373,14 @@ public class GearworksView extends View implements SensorEventListener {
         }
         pStroke.setColor(Color.argb((int) (75 * ea), 0x22, 0xD3, 0xEE));
         c.drawCircle(gx, gy, R, pStroke);
+        // radar sweep: a soft wedge turning inside the globe
+        float sa = (float) ((t * 42) % 360);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (15 * ea), 0x22, 0xD3, 0xEE));
+        c.drawArc(gx - R, gy - R, gx + R, gy + R, sa - 55f, 55f, true, p);
+        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
+        pStroke.setColor(Color.argb((int) (120 * ea), 0x22, 0xD3, 0xEE));
+        c.drawLine(gx, gy, gx + (float) Math.cos(Math.toRadians(sa)) * R, gy + (float) Math.sin(Math.toRadians(sa)) * R, pStroke);
     }
 
     /** Three electron dots on an inclined orbit around the rings. */
@@ -1271,7 +1434,7 @@ public class GearworksView extends View implements SensorEventListener {
         float d = (z + 1f) / 2f;                       // 0 back, 1 front
         float smooth = d * d * (3f - 2f * d);
         float af = (0.20f + 0.80f * smooth) * ip * bp;
-        float pr = podR * (0.55f + 0.55f * d) * (0.5f + 0.5f * ip) * (0.35f + 0.65f * bp);
+        float pr = podR * (0.40f + 1.00f * smooth) * (0.5f + 0.5f * ip) * (0.35f + 0.65f * bp);
         s.x = x; s.y = y; s.front = z > -0.05f; s.hitR = pr;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (200 * af), 10, 17, 28));

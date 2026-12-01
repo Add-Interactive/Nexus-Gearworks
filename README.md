@@ -5,6 +5,22 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.8 — RINGWORK (the HUD grows its anime detail)
+
+Jeff's references (Rainmeter anime skins) become the hub's new
+wardrobe, and the 3D gets bolder: **front pods now swell far
+bigger** (perspective deepened, front icons ~3× the back ones).
+The ring is a stack of **seven planes of depth** — wireframe
+globe with a radar sweep, a 60-notch **tick crown**, a brass
+**gear-tooth ring** wearing the movement's teeth, the segmented
+color rings, **traveling nodes** with arc trails, a **chase-light
+ring** with a pulse of light running it, the electron orbit —
+each parallaxing against the others as you tilt. The core gains
+**real gauges**: a cyan battery arc and a violet RAM arc that
+read the phone's actual numbers, plus tiny mono telemetry
+callouts at the hub's corners (BAT %, RAM %, uptime, WiFi dBm —
+only what's real, refreshed every second).
+
 ## v0.7 — YOUR SPHERE (add/remove icons, +10 more, all animated)
 
 The hub is **yours to arrange** now, and every bit of it moves:
