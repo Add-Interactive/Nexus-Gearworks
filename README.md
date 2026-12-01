@@ -5,6 +5,18 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.16 — the hub orrery
+
+Jeff: the bottom orrery looked wrong — sun, moon and Earth
+move INTO the hub as its main focus, over the hub gears (two
+more satellites added to the cluster). Sun at the centre at
+75% of the big hub gear's size; Earth orbits it, moon orbits
+Earth, on a tilted plane with real perspective — bodies
+shrink and pass behind the sun on the far side. Angles seed
+from the real sky (day of year, lunar phase) and advance at
+true relative rates, time-lapsed (Earth 120s/rev, moon 9s).
+The bottom of the movement goes back to clean plate.
+
 ## v0.15.1 — front-most, with the globe chart
 
 Jeff: the sun and moon read flat and sat behind the works.
