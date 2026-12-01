@@ -1173,7 +1173,7 @@ public class GearworksView extends View implements SensorEventListener {
         // v0.11.1 puts it back to basically screen centre, just ~50px
         // below the original spot. ringR stays 0.365u: the gear
         // train's outer teeth (1.36 x ringR) must fit the width.
-        float baseCy = H * 0.47f + u * 0.086f; // another ~20px down (Jeff, v0.12.3)
+        float baseCy = H * 0.47f + u * 0.10f; // +~15px: centres the hub in the plate recess ring (Jeff screenshot, v0.13.1)
         ringR = u * 0.365f * (0.78f + 0.22f * e);
         // hologram flicker: a brief dip every ~2.7 seconds
         float flick = (t % 2.7) < 0.055 ? 0.84f : 1f;

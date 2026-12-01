@@ -5,6 +5,12 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.13.1 — centred in the ring
+
+Jeff's screenshot: the hub ring sat high inside the plate's
+brass recess — uneven gap top vs bottom. Hub down ~15 more
+pixels so it centres in the background ring.
+
 ## v0.13 — steady machine
 
 Jeff: the phone-movement tilt effect goes. Gears sliding in
