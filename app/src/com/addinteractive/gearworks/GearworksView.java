@@ -81,6 +81,7 @@ public class GearworksView extends View implements SensorEventListener {
     private float uiProg = 0f;
     private static class Slot {
         String key; Bitmap bmp; Intent launch; boolean isApps; float x, y;
+        boolean front; float hitR;
     }
     private final List<Slot> slots = new ArrayList<>();
     private boolean slotsBuilt = false;
@@ -95,6 +96,14 @@ public class GearworksView extends View implements SensorEventListener {
     private float downX, downY, lastTouchY;
     private boolean dragging = false;
     private float ringCx, ringCy, ringR;
+    // 3D icon sphere (v0.6): free tumble, any direction, no limits
+    private double sphereYaw = 0.6, spherePitch = 0.35;
+    private double sphereYawVel = 0.0016, spherePitchVel = 0;
+    private boolean touchDown = false;
+    private float lastTouchX;
+    // hub gear cluster (v0.6): indices into gears[], scene pass skips them
+    private int hubGearStart = -1;
+    private float hubSat1Ox, hubSat1Oy, hubSat2Ox, hubSat2Oy;
     private final float[][] motes = new float[42][4];
 
     // day/night phase disc (v0.3): 24h disc, sun + moon, real time
@@ -205,6 +214,13 @@ public class GearworksView extends View implements SensorEventListener {
         addGear(0, 0, 15, 2, 150, 0, 1, 0.95f);                   // 3 escape, brass
         addGear(0, 0, 20, 0, 140, 1, 0, 0.65f);                   // 4 lower, copper
         addGear(0, 0, 12, 4, 75, 2, 0, 0.75f);                    // 5 pinion, steel
+        // hub cluster (v0.6): lives in the Ring's core, drawn only there
+        hubGearStart = gears.size();
+        addGear(0, 0, 18, -1, 0, 0, 0, 2.45f);                    // 6 hub center, brass
+        addGear(0, 0, 11, hubGearStart, 205, 2, 0, 2.50f);        // 7 hub satellite, steel
+        addGear(0, 0, 13, hubGearStart, 28, 1, 0, 2.50f);         // 8 hub satellite, copper
+        hubSat1Ox = gears.get(hubGearStart + 1).cx; hubSat1Oy = gears.get(hubGearStart + 1).cy;
+        hubSat2Ox = gears.get(hubGearStart + 2).cx; hubSat2Oy = gears.get(hubGearStart + 2).cy;
         balCx = 0.66f * w; balCy = 0.83f * h; balR = 0.15f * u;
         secCx = 0.16f * w; secCy = 0.885f * h;
         // flip clock geometry: a wide plate above the gears, not at the very top
@@ -266,11 +282,16 @@ public class GearworksView extends View implements SensorEventListener {
             c.drawRect(0, 0, W, H, p);
         }
         // contact shadows pooled on the plate
-        for (Gear g : gears) drawContactShadow(c, g.cx, g.cy, g.rTip, g.shadowShader);
+        for (int i = 0; i < gears.size(); i++) {
+            if (i >= hubGearStart) continue;
+            Gear g = gears.get(i);
+            drawContactShadow(c, g.cx, g.cy, g.rTip, g.shadowShader);
+        }
         drawContactShadow(c, balCx, balCy, balR * 1.15f, null);
         drawContactShadow(c, secCx, secCy, module * 9.5f, null);
 
         for (int i = 0; i < gears.size(); i++) {
+            if (i >= hubGearStart) continue;
             drawGear(c, gears.get(i), (float) Math.toDegrees(gearAngle(i, driver)));
         }
         drawBarrelBridge(c);
@@ -956,71 +977,55 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setColor(Color.argb((int) ((1f - sp) * 110 * ea), 0x22, 0xD3, 0xEE));
             c.drawCircle(kx, ky, ringR * (0.62f + 1.05f * sp), pStroke);
         }
-        // core disc: time + date (tap = close)
+        // ---- 3D icon sphere: fibonacci ball, free tumble ----
+        if (!touchDown) {
+            sphereYaw += sphereYawVel;
+            spherePitch += spherePitchVel;
+            sphereYawVel *= 0.95;
+            spherePitchVel *= 0.90;
+            if (Math.abs(sphereYawVel) < 0.0016) sphereYawVel = 0.0016; // idle cruise
+        }
+        int n = slots.size();
+        float podR = u * 0.060f;
+        double cosY = Math.cos(sphereYaw), sinY = Math.sin(sphereYaw);
+        double cosP = Math.cos(spherePitch), sinP = Math.sin(spherePitch);
+        float[] sx = new float[n], sy = new float[n], sz = new float[n];
+        for (int i = 0; i < n; i++) {
+            double yy = n > 1 ? 1.0 - (i / (double) (n - 1)) * 2.0 : 0;
+            double rr = Math.sqrt(Math.max(0, 1 - yy * yy));
+            double th = i * 2.399963;
+            double bx = Math.cos(th) * rr, bz = Math.sin(th) * rr;
+            double y1 = yy * cosP - bz * sinP;
+            double z1 = yy * sinP + bz * cosP;
+            double x2 = bx * cosY + z1 * sinY;
+            double z2 = -bx * sinY + z1 * cosY;
+            double persp = 1.0 / (1.0 + 0.30 * z2);
+            sx[i] = pcx + (float) (x2 * ringR * 1.04 * persp);
+            sy[i] = pcy + (float) (y1 * ringR * 1.04 * persp);
+            sz[i] = (float) z2;
+        }
+        Integer[] order = new Integer[n];
+        for (int i = 0; i < n; i++) order[i] = i;
+        java.util.Arrays.sort(order, (a, b) -> Float.compare(sz[a], sz[b]));
+        // back-half pods first (behind the gear core)
+        for (int oi = 0; oi < n; oi++) {
+            int i = order[oi];
+            if (sz[i] >= 0) continue;
+            drawPod(c, i, sx[i], sy[i], sz[i], podR, e);
+        }
+        // glass core disc, then the gear cluster turning inside it
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (175 * ea), 4, 9, 16));
+        p.setColor(Color.argb((int) (120 * ea), 4, 9, 16));
         c.drawCircle(kx, ky, ringR * 0.60f, p);
+        drawHubGears(c, kx, ky, t);
         pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
         c.drawCircle(kx, ky, ringR * 0.60f, pStroke);
-        Calendar cal = Calendar.getInstance();
-        int h24 = cal.get(Calendar.HOUR_OF_DAY);
-        int h12 = h24 % 12;
-        if (h12 == 0) h12 = 12;
-        String time = h12 + ":" + String.format("%02d", cal.get(Calendar.MINUTE));
-        String[] days = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
-        String[] mons = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
-        String date = days[cal.get(Calendar.DAY_OF_WEEK) - 1] + ", " + mons[cal.get(Calendar.MONTH)]
-            + " " + cal.get(Calendar.DAY_OF_MONTH) + (h24 < 12 ? " · AM" : " · PM");
-        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(ringR * 0.335f);
-        p.setColor(Color.argb((int) (255 * ea), 0xF2, 0xF7, 0xFF));
-        Paint.FontMetrics fm = p.getFontMetrics();
-        c.drawText(time, kx, ky - (fm.ascent + fm.descent) / 2f - ringR * 0.055f, p);
-        p.setTextSize(ringR * 0.105f);
-        p.setColor(Color.argb((int) (205 * ea), 0xBF, 0xE3, 0xFF));
-        c.drawText(date, kx, ky + ringR * 0.30f, p);
-        p.setTextAlign(Paint.Align.LEFT);
-
-        // icon pods: slow orbit, gentle bob, drop-in on open, real shadows
-        int n = slots.size();
-        float podR = u * 0.060f;
-        double orbit = t * 4.0; // degrees per second
-        for (int i = 0; i < n; i++) {
-            Slot s = slots.get(i);
-            float ip = clamp(e * 1.6f - i * 0.055f, 0f, 1f);
-            if (ip <= 0.01f) { s.x = -9999; continue; }
-            double a = Math.toRadians(90 + i * 360.0 / n + orbit);
-            float bob = (float) Math.sin(t * 1.3 + i * 1.7) * u * 0.006f;
-            s.x = pcx + (float) Math.cos(a) * ringR;
-            s.y = pcy + (float) Math.sin(a) * ringR + bob - (1f - ip) * u * 0.06f;
-            float pr = podR * (0.5f + 0.5f * ip);
-            // shadow thrown onto the ring plane below-left of the pod
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (95 * ip), 0, 0, 0));
-            c.drawCircle(s.x + (rx - pcx) * 0.45f + u * 0.007f, s.y + u * 0.016f, pr * 0.95f, p);
-            p.setColor(Color.argb((int) (215 * ip), 10, 17, 28));
-            c.drawCircle(s.x, s.y, pr, p);
-            pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0024f));
-            pStroke.setColor(Color.argb((int) (180 * ip), 0x9F, 0xD8, 0xFF));
-            c.drawCircle(s.x, s.y, pr, pStroke);
-            // glass dome glint
-            pStroke.setColor(Color.argb((int) (95 * ip), 0xFF, 0xFF, 0xFF));
-            c.drawArc(s.x - pr * 0.62f, s.y - pr * 0.62f, s.x + pr * 0.62f, s.y + pr * 0.62f, 195, 80, false, pStroke);
-            if (s.isApps) {
-                p.setColor(Color.argb((int) (235 * ip), 0xE8, 0xED, 0xF5));
-                float d = pr * 0.30f, off = pr * 0.34f;
-                for (int gxi = -1; gxi <= 1; gxi++)
-                    for (int gyi = -1; gyi <= 1; gyi++)
-                        c.drawCircle(s.x + gxi * off, s.y + gyi * off, d * 0.42f, p);
-            } else if (s.bmp != null) {
-                Paint ip2 = new Paint(Paint.ANTI_ALIAS_FLAG);
-                ip2.setAlpha((int) (255 * ip));
-                float inset = pr * 0.30f;
-                RectF dst = new RectF(s.x - pr + inset, s.y - pr + inset, s.x + pr - inset, s.y + pr - inset);
-                c.drawBitmap(s.bmp, null, dst, ip2);
-            }
+        // front-half pods (tappable)
+        for (int oi = 0; oi < n; oi++) {
+            int i = order[oi];
+            if (sz[i] < 0) continue;
+            drawPod(c, i, sx[i], sy[i], sz[i], podR, e);
         }
         drawMotes(c, ea, t, baseCx, baseCy);
     }
@@ -1119,6 +1124,55 @@ public class GearworksView extends View implements SensorEventListener {
         }
     }
 
+    private void drawPod(Canvas c, int i, float x, float y, float z, float podR, float e) {
+        Slot s = slots.get(i);
+        float ip = clamp(e * 1.6f - i * 0.055f, 0f, 1f);
+        if (ip <= 0.01f) { s.x = -9999; s.front = false; return; }
+        float d = (z + 1f) / 2f;                       // 0 back, 1 front
+        float smooth = d * d * (3f - 2f * d);
+        float af = (0.20f + 0.80f * smooth) * ip;
+        float pr = podR * (0.55f + 0.55f * d) * (0.5f + 0.5f * ip);
+        s.x = x; s.y = y; s.front = z > -0.05f; s.hitR = pr;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (200 * af), 10, 17, 28));
+        c.drawCircle(x, y, pr, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0024f));
+        pStroke.setColor(Color.argb((int) (175 * af), 0x9F, 0xD8, 0xFF));
+        c.drawCircle(x, y, pr, pStroke);
+        pStroke.setColor(Color.argb((int) (90 * af), 0xFF, 0xFF, 0xFF));
+        c.drawArc(x - pr * 0.62f, y - pr * 0.62f, x + pr * 0.62f, y + pr * 0.62f, 195, 80, false, pStroke);
+        if (s.isApps) {
+            p.setColor(Color.argb((int) (235 * af), 0xE8, 0xED, 0xF5));
+            float dd = pr * 0.30f, off = pr * 0.34f;
+            for (int gxi = -1; gxi <= 1; gxi++)
+                for (int gyi = -1; gyi <= 1; gyi++)
+                    c.drawCircle(x + gxi * off, y + gyi * off, dd * 0.42f, p);
+        } else if (s.bmp != null) {
+            Paint ip2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ip2.setAlpha((int) (255 * af));
+            float inset = pr * 0.30f;
+            RectF dst = new RectF(x - pr + inset, y - pr + inset, x + pr - inset, y + pr - inset);
+            c.drawBitmap(s.bmp, null, dst, ip2);
+        }
+    }
+
+    /** The hub's heart: a real meshing gear cluster, same engine as
+     *  the movement below — the hub reads as part of the machine. */
+    private void drawHubGears(Canvas c, float kx, float ky, double t) {
+        if (hubGearStart < 0) return;
+        float hubDriver = (float) (t * Math.PI * 2 / 38.0);
+        Gear hc = gears.get(hubGearStart);
+        hc.cx = kx - shiftX(hc.z); hc.cy = ky - shiftY(hc.z);
+        Gear s1 = gears.get(hubGearStart + 1);
+        s1.cx = hc.cx + hubSat1Ox; s1.cy = hc.cy + hubSat1Oy;
+        Gear s2 = gears.get(hubGearStart + 2);
+        s2.cx = hc.cx + hubSat2Ox; s2.cy = hc.cy + hubSat2Oy;
+        drawGear(c, s1, (float) Math.toDegrees(gearAngle(hubGearStart + 1, hubDriver)));
+        drawGear(c, s2, (float) Math.toDegrees(gearAngle(hubGearStart + 2, hubDriver)));
+        drawGear(c, hc, (float) Math.toDegrees(gearAngle(hubGearStart, hubDriver)));
+    }
+
     private void drawGrid(Canvas c, float e) {
         loadApps();
         gridTop = H * 0.075f;
@@ -1186,7 +1240,8 @@ public class GearworksView extends View implements SensorEventListener {
         float x = ev.getX(), y = ev.getY();
         switch (ev.getAction()) {
             case MotionEvent.ACTION_DOWN:
-                downX = x; downY = y; lastTouchY = y; dragging = false;
+                downX = x; downY = y; lastTouchX = x; lastTouchY = y; dragging = false;
+                touchDown = true;
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (gridOpen && uiProg > 0.5f) {
@@ -1194,9 +1249,20 @@ public class GearworksView extends View implements SensorEventListener {
                     if (Math.abs(y - downY) > u * 0.02f) dragging = true;
                     if (dragging) gridScroll = clamp(gridScroll - dy, 0f, maxGridScroll());
                     lastTouchY = y;
+                } else if (uiOpen && uiProg > 0.5f) {
+                    float dx = x - lastTouchX, dy2 = y - lastTouchY;
+                    if (Math.hypot(x - downX, y - downY) > u * 0.025f) dragging = true;
+                    if (dragging) {
+                        sphereYaw += dx * 0.007;
+                        spherePitch += dy2 * 0.007;
+                        sphereYawVel = dx * 0.007;
+                        spherePitchVel = dy2 * 0.007;
+                    }
+                    lastTouchX = x; lastTouchY = y;
                 }
                 return true;
             case MotionEvent.ACTION_UP:
+                touchDown = false;
                 float dist = (float) Math.hypot(x - downX, y - downY);
                 long now = SystemClock.uptimeMillis();
                 if (dist < u * 0.03f && !dragging) {
@@ -1213,7 +1279,7 @@ public class GearworksView extends View implements SensorEventListener {
                             }
                         } else {
                             for (Slot s : slots) {
-                                if (Math.hypot(x - s.x, y - s.y) < u * 0.068f) {
+                                if (s.front && Math.hypot(x - s.x, y - s.y) < Math.max(s.hitR, u * 0.045f)) {
                                     if (s.isApps) { gridOpen = true; gridScroll = 0f; loadApps(); }
                                     else if (s.launch != null) launch(s.launch);
                                     return true;

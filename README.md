@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.6 — THE SPHERE (gears in the core, icons in 3D)
+
+Two changes from Jeff. **No more clock in the middle:** the core
+now holds a real meshing **gear cluster** — brass center wheel,
+steel and copper satellites, driven by the same gear engine as the
+movement — so the open hub reads as part of the machine under the
+glass. And the pods left their flat ring for a **3D sphere**: a
+fibonacci ball of icons with true perspective — front pods big and
+bright, back pods small and dim, passing *behind* the gear core.
+**Drag anywhere to tumble the sphere in any direction, no
+limits**; fling it and it keeps spinning with inertia, then
+settles into a slow idle cruise. Only front pods take taps.
+
 ## v0.5 — HOLOGRAM (the hub gets depth)
 
 The ring is now a **projected hologram** with real layers of depth:
