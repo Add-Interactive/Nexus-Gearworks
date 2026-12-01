@@ -7,7 +7,7 @@ starting with Gizmo's Space.
 
 ## v0.12.1 — hub nudge
 
-Jeff: hub down ~10 more pixels. That's it.
+Jeff: hub down ~20 more pixels from the v0.12 spot. That's it.
 
 ## v0.12 — CONTROL HUB (the all-apps button grows up)
 
