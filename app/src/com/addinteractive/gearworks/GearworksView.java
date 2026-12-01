@@ -1,6 +1,13 @@
 package com.addinteractive.gearworks;
 
 import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.content.pm.ResolveInfo;
+import android.graphics.drawable.Drawable;
+import android.provider.MediaStore;
+import android.provider.Settings;
+import android.view.MotionEvent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -69,6 +76,26 @@ public class GearworksView extends View implements SensorEventListener {
     private final int[] flipCur = {-1, -1, -1, -1};
     private final int[] flipPrev = new int[4];
     private final long[] flipStart = new long[4];
+    // ---- home UI (v0.4): triple-tap opens a cinematic icon ring ----
+    private boolean uiOpen = false, gridOpen = false;
+    private float uiProg = 0f;
+    private static class Slot {
+        String key; Bitmap bmp; Intent launch; boolean isApps; float x, y;
+    }
+    private final List<Slot> slots = new ArrayList<>();
+    private boolean slotsBuilt = false;
+    private static class AppEntry {
+        String label; Bitmap bmp; Intent launch;
+    }
+    private final List<AppEntry> appEntries = new ArrayList<>();
+    private boolean appsLoaded = false;
+    private float gridScroll = 0f, gridTop, gridCellW, gridCellH;
+    private int tapCount = 0;
+    private long lastTapMs = 0;
+    private float downX, downY, lastTouchY;
+    private boolean dragging = false;
+    private float ringCx, ringCy, ringR;
+
     // day/night phase disc (v0.3): 24h disc, sun + moon, real time
     private float dnCx, dnCy, dnR;
     private final float[][] stars = new float[26][3];
@@ -248,6 +275,7 @@ public class GearworksView extends View implements SensorEventListener {
         p.setShader(vignette); p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
+        drawUi(c, t);
 
         if (running) postInvalidateDelayed(16);
     }
@@ -743,5 +771,332 @@ public class GearworksView extends View implements SensorEventListener {
 
     private static int darken(int col, float f) {
         return Color.rgb((int) (Color.red(col) * f), (int) (Color.green(col) * f), (int) (Color.blue(col) * f));
+    }
+
+    // ================= HOME UI (v0.4) =================
+    // Triple-tap wakes it: a cinematic neon ring in the spirit of
+    // Jeff's reference art — counter-rotating segment rings, a
+    // glowing core with the time, and ICON-ONLY pods riding the
+    // ring for the phone's real essentials (resolved from what's
+    // actually installed; a slot that resolves to nothing is not
+    // shown). The grid pod opens every launchable app on the phone.
+    private void buildSlots() {
+        if (slotsBuilt) return;
+        slotsBuilt = true;
+        PackageManager pm = getContext().getPackageManager();
+        Slot apps = new Slot();
+        apps.key = "apps"; apps.isApps = true;
+        slots.add(apps);
+        addIntentSlot(pm, "phone", new Intent(Intent.ACTION_DIAL));
+        addCatSlot(pm, "messages", Intent.CATEGORY_APP_MESSAGING);
+        addIntentSlot(pm, "camera", new Intent(MediaStore.ACTION_IMAGE_CAPTURE));
+        addCatSlot(pm, "browser", Intent.CATEGORY_APP_BROWSER);
+        addCatSlot(pm, "gallery", Intent.CATEGORY_APP_GALLERY);
+        addCatSlot(pm, "email", Intent.CATEGORY_APP_EMAIL);
+        addCatSlot(pm, "maps", Intent.CATEGORY_APP_MAPS);
+        addCatSlot(pm, "music", Intent.CATEGORY_APP_MUSIC);
+        try {
+            Intent s = new Intent(Settings.ACTION_SETTINGS);
+            ResolveInfo ri = pm.resolveActivity(s, 0);
+            if (ri != null) {
+                Slot sl = new Slot();
+                sl.key = "settings"; sl.bmp = iconBitmap(pm, ri); sl.launch = s;
+                slots.add(sl);
+            }
+        } catch (Exception ignored) { }
+        try {
+            Intent st = pm.getLaunchIntentForPackage("com.android.vending");
+            if (st != null) {
+                Slot sl = new Slot();
+                sl.key = "store";
+                sl.bmp = drawableToBitmap(pm.getApplicationIcon("com.android.vending"));
+                sl.launch = st;
+                slots.add(sl);
+            }
+        } catch (Exception ignored) { }
+    }
+
+    private Bitmap iconBitmap(PackageManager pm, ResolveInfo ri) {
+        try { return drawableToBitmap(ri.loadIcon(pm)); } catch (Exception e) { return null; }
+    }
+
+    private Bitmap drawableToBitmap(Drawable d) {
+        if (d == null) return null;
+        int sz = Math.max(48, (int) (u * 0.12f));
+        Bitmap b = Bitmap.createBitmap(sz, sz, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        d.setBounds(0, 0, sz, sz);
+        d.draw(cv);
+        return b;
+    }
+
+    private void addIntentSlot(PackageManager pm, String key, Intent q) {
+        try {
+            ResolveInfo ri = pm.resolveActivity(q, PackageManager.MATCH_DEFAULT_ONLY);
+            if (ri == null) return;
+            Slot sl = new Slot();
+            sl.key = key;
+            sl.bmp = iconBitmap(pm, ri);
+            Intent li = pm.getLaunchIntentForPackage(ri.activityInfo.packageName);
+            sl.launch = li != null ? li : q;
+            slots.add(sl);
+        } catch (Exception ignored) { }
+    }
+
+    private void addCatSlot(PackageManager pm, String key, String cat) {
+        Intent q = new Intent(Intent.ACTION_MAIN);
+        q.addCategory(cat);
+        addIntentSlot(pm, key, q);
+    }
+
+    private void loadApps() {
+        if (appsLoaded) return;
+        appsLoaded = true;
+        PackageManager pm = getContext().getPackageManager();
+        Intent q = new Intent(Intent.ACTION_MAIN);
+        q.addCategory(Intent.CATEGORY_LAUNCHER);
+        List<ResolveInfo> list = pm.queryIntentActivities(q, 0);
+        java.util.Collections.sort(list, new java.util.Comparator<ResolveInfo>() {
+            @Override public int compare(ResolveInfo a, ResolveInfo b) {
+                return String.valueOf(a.loadLabel(pm)).compareToIgnoreCase(String.valueOf(b.loadLabel(pm)));
+            }
+        });
+        String self = getContext().getPackageName();
+        for (ResolveInfo ri : list) {
+            if (ri.activityInfo.packageName.equals(self)) continue;
+            Intent li = pm.getLaunchIntentForPackage(ri.activityInfo.packageName);
+            if (li == null) continue;
+            AppEntry e = new AppEntry();
+            e.label = String.valueOf(ri.loadLabel(pm));
+            e.bmp = iconBitmap(pm, ri);
+            e.launch = li;
+            if (e.bmp != null) appEntries.add(e);
+        }
+    }
+
+    private void drawUi(Canvas c, double t) {
+        float target = uiOpen ? 1f : 0f;
+        uiProg += (target - uiProg) * 0.16f;
+        if (Math.abs(target - uiProg) < 0.002f) uiProg = target;
+        if (uiProg <= 0.002f) {
+            if (!uiOpen) gridOpen = false;
+            return;
+        }
+        buildSlots();
+        float e = 1f - (float) Math.pow(1f - uiProg, 3); // easeOutCubic
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (165 * e), 2, 6, 12));
+        c.drawRect(0, 0, W, H, p);
+        if (gridOpen) drawGrid(c, e);
+        else drawRing(c, e, t);
+    }
+
+    private void drawRing(Canvas c, float e, double t) {
+        ringCx = W / 2f;
+        ringCy = H * 0.47f;
+        ringR = u * 0.40f * (0.78f + 0.22f * e);
+        int[] segCols = {0xFF22D3EE, 0xFFFF8C42, 0xFFB388FF, 0xFF2DD4BF};
+        // segmented outer rings, counter-rotating
+        for (int ring = 0; ring < 2; ring++) {
+            float rr = ringR * (ring == 0 ? 1.10f : 0.97f);
+            double rot = (ring == 0 ? t * 4.0 : -t * 2.6) + (1f - e) * 50.0;
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(u * (ring == 0 ? 0.011f : 0.008f));
+            RectF oval = new RectF(ringCx - rr, ringCy - rr, ringCx + rr, ringCy + rr);
+            for (int k = 0; k < 18; k++) {
+                int col = segCols[(k + ring * 2) % segCols.length];
+                pStroke.setColor(Color.argb((int) (190 * e), Color.red(col), Color.green(col), Color.blue(col)));
+                c.drawArc(oval, (float) rot + k * 20f, 11f, false, pStroke);
+            }
+        }
+        // glowing cyan core ring (layered strokes = cheap glow)
+        float gr = ringR * 0.76f;
+        pStroke.setStyle(Paint.Style.STROKE);
+        for (int pass = 0; pass < 3; pass++) {
+            pStroke.setStrokeWidth(u * (0.030f - pass * 0.009f));
+            pStroke.setColor(Color.argb((int) ((pass == 0 ? 34 : pass == 1 ? 80 : 215) * e), 0x22, 0xD3, 0xEE));
+            c.drawCircle(ringCx, ringCy, gr, pStroke);
+        }
+        // center: time + date (tap = close)
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (175 * e), 4, 9, 16));
+        c.drawCircle(ringCx, ringCy, ringR * 0.60f, p);
+        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
+        pStroke.setColor(Color.argb((int) (130 * e), 0x9F, 0xD8, 0xFF));
+        c.drawCircle(ringCx, ringCy, ringR * 0.60f, pStroke);
+        Calendar cal = Calendar.getInstance();
+        int h24 = cal.get(Calendar.HOUR_OF_DAY);
+        int h12 = h24 % 12;
+        if (h12 == 0) h12 = 12;
+        String time = h12 + ":" + String.format("%02d", cal.get(Calendar.MINUTE));
+        String[] days = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+        String[] mons = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+        String date = days[cal.get(Calendar.DAY_OF_WEEK) - 1] + ", " + mons[cal.get(Calendar.MONTH)]
+            + " " + cal.get(Calendar.DAY_OF_MONTH) + (h24 < 12 ? " · AM" : " · PM");
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(ringR * 0.335f);
+        p.setColor(Color.argb((int) (255 * e), 0xF2, 0xF7, 0xFF));
+        Paint.FontMetrics fm = p.getFontMetrics();
+        c.drawText(time, ringCx, ringCy - (fm.ascent + fm.descent) / 2f - ringR * 0.055f, p);
+        p.setTextSize(ringR * 0.105f);
+        p.setColor(Color.argb((int) (205 * e), 0xBF, 0xE3, 0xFF));
+        c.drawText(date, ringCx, ringCy + ringR * 0.30f, p);
+        p.setTextAlign(Paint.Align.LEFT);
+        // icon pods riding the ring, cascading in
+        int n = slots.size();
+        float podR = u * 0.060f;
+        for (int i = 0; i < n; i++) {
+            Slot s = slots.get(i);
+            float ip = clamp(e * 1.6f - i * 0.055f, 0f, 1f);
+            if (ip <= 0.01f) { s.x = -9999; continue; }
+            double a = Math.toRadians(90 + i * 360.0 / n);
+            s.x = ringCx + (float) Math.cos(a) * ringR;
+            s.y = ringCy + (float) Math.sin(a) * ringR;
+            float pr = podR * (0.5f + 0.5f * ip);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (120 * ip), 0, 0, 0));
+            c.drawCircle(s.x, s.y + pr * 0.16f, pr, p);
+            p.setColor(Color.argb((int) (215 * ip), 10, 17, 28));
+            c.drawCircle(s.x, s.y, pr, p);
+            pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0024f));
+            pStroke.setColor(Color.argb((int) (180 * ip), 0x9F, 0xD8, 0xFF));
+            c.drawCircle(s.x, s.y, pr, pStroke);
+            if (s.isApps) {
+                p.setColor(Color.argb((int) (235 * ip), 0xE8, 0xED, 0xF5));
+                float d = pr * 0.30f, off = pr * 0.34f;
+                for (int gx = -1; gx <= 1; gx++)
+                    for (int gy = -1; gy <= 1; gy++)
+                        c.drawCircle(s.x + gx * off, s.y + gy * off, d * 0.42f, p);
+            } else if (s.bmp != null) {
+                Paint ip2 = new Paint(Paint.ANTI_ALIAS_FLAG);
+                ip2.setAlpha((int) (255 * ip));
+                float inset = pr * 0.30f;
+                RectF dst = new RectF(s.x - pr + inset, s.y - pr + inset, s.x + pr - inset, s.y + pr - inset);
+                c.drawBitmap(s.bmp, null, dst, ip2);
+            }
+        }
+    }
+
+    private void drawGrid(Canvas c, float e) {
+        loadApps();
+        gridTop = H * 0.075f;
+        gridCellW = W / 4f;
+        float iconSz = u * 0.145f;
+        gridCellH = iconSz + u * 0.085f;
+        // close pod, top right
+        float clX = W - u * 0.075f, clY = H * 0.042f, clR = u * 0.042f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (215 * e), 10, 17, 28));
+        c.drawCircle(clX, clY, clR, p);
+        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0024f));
+        pStroke.setColor(Color.argb((int) (180 * e), 0x9F, 0xD8, 0xFF));
+        c.drawCircle(clX, clY, clR, pStroke);
+        pStroke.setColor(Color.argb((int) (235 * e), 0xE8, 0xED, 0xF5));
+        float xx = clR * 0.42f;
+        c.drawLine(clX - xx, clY - xx, clX + xx, clY + xx, pStroke);
+        c.drawLine(clX - xx, clY + xx, clX + xx, clY - xx, pStroke);
+        // cells
+        c.save();
+        c.clipRect(0, gridTop, W, H * 0.985f);
+        Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        bp.setAlpha((int) (255 * e));
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(u * 0.027f);
+        for (int i = 0; i < appEntries.size(); i++) {
+            AppEntry en = appEntries.get(i);
+            int col = i % 4, row = i / 4;
+            float cxp = (col + 0.5f) * gridCellW;
+            float cyp = gridTop + row * gridCellH - gridScroll;
+            if (cyp + gridCellH < gridTop || cyp > H) continue;
+            RectF dst = new RectF(cxp - iconSz / 2f, cyp, cxp + iconSz / 2f, cyp + iconSz);
+            c.drawBitmap(en.bmp, null, dst, bp);
+            String lab = en.label.length() > 12 ? en.label.substring(0, 11) + "…" : en.label;
+            p.setColor(Color.argb((int) (225 * e), 0xE8, 0xF2, 0xFF));
+            c.drawText(lab, cxp, cyp + iconSz + u * 0.048f, p);
+        }
+        c.restore();
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private float maxGridScroll() {
+        int rows = (appEntries.size() + 3) / 4;
+        return Math.max(0f, rows * gridCellH - (H * 0.985f - gridTop));
+    }
+
+    public boolean closeUiIfOpen() {
+        if (gridOpen) { gridOpen = false; return true; }
+        if (uiOpen) { uiOpen = false; return true; }
+        return false;
+    }
+
+    private void launch(Intent in) {
+        try {
+            Intent li = (Intent) in.clone();
+            li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            getContext().startActivity(li);
+            uiOpen = false;
+            gridOpen = false;
+        } catch (Exception ignored) { }
+    }
+
+    @Override public boolean onTouchEvent(MotionEvent ev) {
+        float x = ev.getX(), y = ev.getY();
+        switch (ev.getAction()) {
+            case MotionEvent.ACTION_DOWN:
+                downX = x; downY = y; lastTouchY = y; dragging = false;
+                return true;
+            case MotionEvent.ACTION_MOVE:
+                if (gridOpen && uiProg > 0.5f) {
+                    float dy = y - lastTouchY;
+                    if (Math.abs(y - downY) > u * 0.02f) dragging = true;
+                    if (dragging) gridScroll = clamp(gridScroll - dy, 0f, maxGridScroll());
+                    lastTouchY = y;
+                }
+                return true;
+            case MotionEvent.ACTION_UP:
+                float dist = (float) Math.hypot(x - downX, y - downY);
+                long now = SystemClock.uptimeMillis();
+                if (dist < u * 0.03f && !dragging) {
+                    if (uiOpen && uiProg > 0.5f) {
+                        if (gridOpen) {
+                            float clX = W - u * 0.075f, clY = H * 0.042f;
+                            if (Math.hypot(x - clX, y - clY) < u * 0.06f) { gridOpen = false; return true; }
+                            int col = (int) (x / gridCellW);
+                            int row = (int) ((y - gridTop + gridScroll) / gridCellH);
+                            int idx = row * 4 + col;
+                            if (y > gridTop && idx >= 0 && idx < appEntries.size()) {
+                                launch(appEntries.get(idx).launch);
+                                return true;
+                            }
+                        } else {
+                            for (Slot s : slots) {
+                                if (Math.hypot(x - s.x, y - s.y) < u * 0.068f) {
+                                    if (s.isApps) { gridOpen = true; gridScroll = 0f; loadApps(); }
+                                    else if (s.launch != null) launch(s.launch);
+                                    return true;
+                                }
+                            }
+                            if (Math.hypot(x - ringCx, y - ringCy) < ringR * 0.60f) {
+                                uiOpen = false;
+                                return true;
+                            }
+                        }
+                    }
+                    if (now - lastTapMs < 450) tapCount++;
+                    else tapCount = 1;
+                    lastTapMs = now;
+                    if (tapCount >= 3) {
+                        tapCount = 0;
+                        uiOpen = !uiOpen;
+                        if (!uiOpen) gridOpen = false;
+                        if (uiOpen) buildSlots();
+                    }
+                }
+                dragging = false;
+                return true;
+        }
+        return true;
     }
 }

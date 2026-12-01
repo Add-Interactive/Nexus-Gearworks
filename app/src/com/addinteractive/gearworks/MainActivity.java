@@ -12,9 +12,17 @@ import android.view.View;
  *  movement fused with modern electronics, gears meshing and
  *  turning under the screen. UI gets built around it later. */
 public class MainActivity extends Activity {
+    private GearworksView view;
+
     @Override protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(new GearworksView(this));
+        view = new GearworksView(this);
+        setContentView(view);
+    }
+
+    @Override public void onBackPressed() {
+        if (view != null && view.closeUiIfOpen()) return;
+        super.onBackPressed();
     }
 
     @Override public void onWindowFocusChanged(boolean hasFocus) {

@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.4 — THE RING (triple-tap home UI)
+
+**Triple-tap the movement** and the home UI wakes, cinematic:
+counter-rotating neon segment rings (cyan/orange/violet/teal, in
+the spirit of Jeff's reference art), a glowing core ring with the
+time and date, and **icon-only pods riding the ring** — the phone's
+real essentials, resolved from what's installed (apps grid, phone,
+messages, camera, browser, gallery, email, maps, music, settings,
+Play Store; anything that doesn't resolve simply isn't shown).
+Real app icons, no text buttons. Tap the core (or triple-tap
+again) to close; the grid pod opens **every launchable app** on the
+phone, scrollable; Back steps out of the grid, then the ring.
+Gearworks is settable as the home app, so this is a real home
+screen: the movement is the desktop, the ring is the launcher.
+
 ## v0.3 — TIME (flip clock + day/night phase)
 
 - **Split-flap flip clock**: four panels (HH : MM, 12-hour, AM/PM
