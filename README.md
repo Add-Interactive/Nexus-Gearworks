@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.2 — DEPTH (the photograph)
+
+The movement now sits **in a photorealistic phone interior**: PCB,
+battery, copper heat pipes, shielding cans — with a big brass-rimmed
+recess the barrel gear is seated into. Depth work:
+
+- **Extruded gear flanks** — you see the side of every gear
+- **Contact shadows** pooled on the plate under each wheel
+- **One fixed light** (upper left): highlights/shading drawn in
+  screen space so they stay put while the metal turns
+- Brushed-metal rings, lightening holes with inner walls, a striped
+  **barrel bridge** with screws and a jeweled bearing
+- **Tilt parallax** (accelerometer): photo floor, gear layers and
+  the escape wheel shift against each other as the phone tilts
+
 ## v0.1 — THE MOVEMENT (an empty app)
 
 Deliberately empty: no UI, no icons, no terminal. The entire app is

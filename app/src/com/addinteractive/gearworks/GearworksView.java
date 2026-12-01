@@ -1,115 +1,141 @@
 package com.addinteractive.gearworks;
 
 import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PathMeasure;
 import android.graphics.RadialGradient;
+import android.graphics.RectF;
 import android.graphics.Shader;
+import android.hardware.Sensor;
+import android.hardware.SensorEvent;
+import android.hardware.SensorEventListener;
+import android.hardware.SensorManager;
 import android.os.SystemClock;
 import android.view.View;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Random;
 
-/** The whole app, v0.1: the inside of the phone with the glass gone.
- *  A steampunk watch movement fused with modern electronics, seen
- *  looking down through the screen — brass, copper and steel gears
- *  that genuinely MESH (shared module, phase-aligned teeth, ratios
- *  from tooth counts), a mainspring barrel, an escape wheel, an
- *  oscillating balance wheel with a breathing hairspring, a ticking
- *  seconds pinion, all screwed to a dark circuit plate with copper
- *  traces, travelling energy pulses and blinking micro-LEDs.
- *  Everything is procedural canvas work — no images — so it stays
- *  crisp at any resolution. There is NO UI yet, on purpose. */
-public class GearworksView extends View {
-    // palettes: {light, base, dark}
+/** v0.2 — DEPTH. The movement now sits IN a photograph: a photoreal
+ *  phone interior (PCB, battery, copper pipes, shielding) with a big
+ *  brass-rimmed recess, and the animated gear train mounted into it.
+ *  Depth is faked the way painters and watchmakers fake it:
+ *  - extruded gear flanks (you see the SIDE of every gear)
+ *  - soft contact shadows pooled on the plate under each wheel
+ *  - one fixed light (upper left): highlights and shading are drawn
+ *    in screen space, so they stay put while the metal turns
+ *  - brushed-metal rings, deep lightening holes with inner walls
+ *  - a striped barrel bridge with real screws and a jeweled bearing
+ *  - TILT PARALLAX: the layers shift against each other with the
+ *    phone's tilt (accelerometer) — the photograph is the floor,
+ *    the escape wheel rides highest, so the eye reads real depth
+ *  The train still genuinely meshes (shared module, phase-aligned). */
+public class GearworksView extends View implements SensorEventListener {
     private static final int[][] METALS = {
-        {0xFFEFD08A, 0xFFC9A227, 0xFF6E5210},  // brass
-        {0xFFF0B27A, 0xFFB87333, 0xFF5E3416},  // copper
-        {0xFFD6DEEC, 0xFF8A93A6, 0xFF3E4656},  // steel
         {0xFFEFD08A, 0xFFC9A227, 0xFF6E5210},  // brass
         {0xFFF0B27A, 0xFFB87333, 0xFF5E3416},  // copper
         {0xFFD6DEEC, 0xFF8A93A6, 0xFF3E4656},  // steel
     };
 
     private static class Gear {
-        float cx, cy, rPitch, phase;
-        int teeth, parent, metal, style; // style 0 normal, 1 escape (pointed)
-        Path outline;                    // gear teeth outline, local coords
-        Shader bodyShader;
+        float cx, cy, rPitch, phase, z, thick;
+        int teeth, parent, metal, style;
+        Path outline;
+        Shader bodyShader, shadowShader, hubShader;
         float rRoot, rTip;
     }
 
     private final List<Gear> gears = new ArrayList<>();
-    private final List<Path> traces = new ArrayList<>();
-    private final List<PathMeasure> pulses = new ArrayList<>();
     private float module, u;
     private int W, H;
     private boolean running = false;
-    private Shader bgShader, vignette, glowWarm, glowCool;
+    private Bitmap plate;
+    private final RectF plateRect = new RectF();
+    private Shader vignette;
     private Path springSpiral;
     private float balCx, balCy, balR, secCx, secCy;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final Paint pStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final float[] screwAng = new float[6];
+    private SensorManager sm;
+    private float rawTx, rawTy, tiltX, tiltY;
 
     public GearworksView(Context ctx) {
         super(ctx);
-        Random r = new Random(11);
-        for (int i = 0; i < 6; i++) screwAng[i] = r.nextFloat() * 360f;
+        plate = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.plate);
+        sm = (SensorManager) ctx.getSystemService(Context.SENSOR_SERVICE);
     }
 
     @Override protected void onAttachedToWindow() {
         super.onAttachedToWindow();
         running = true;
+        if (sm != null) {
+            Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+            if (acc != null) sm.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME);
+        }
         postInvalidateDelayed(16);
     }
 
     @Override protected void onDetachedFromWindow() {
         running = false;
+        if (sm != null) sm.unregisterListener(this);
         super.onDetachedFromWindow();
     }
 
+    @Override public void onSensorChanged(SensorEvent e) {
+        rawTx = clamp(-e.values[0] / 9.81f, -0.7f, 0.7f);
+        rawTy = clamp(e.values[1] / 9.81f, -0.7f, 0.7f);
+    }
+
+    @Override public void onAccuracyChanged(Sensor s, int a) { }
+
+    private static float clamp(float v, float lo, float hi) {
+        return v < lo ? lo : v > hi ? hi : v;
+    }
+
+    private float shiftX(float z) { return tiltX * u * 0.030f * z; }
+    private float shiftY(float z) { return tiltY * u * 0.030f * z; }
+
     // ---------------- layout ----------------
-    private Gear addGear(float cx, float cy, int teeth, int parent, double dirFromParentDeg, int metal, int style) {
+    private Gear addGear(float cx, float cy, int teeth, int parent, double dirDeg, int metal, int style, float z) {
         Gear g = new Gear();
-        g.teeth = teeth; g.parent = parent; g.metal = metal; g.style = style;
+        g.teeth = teeth; g.parent = parent; g.metal = metal; g.style = style; g.z = z;
         g.rPitch = teeth * module / 2f;
         if (parent >= 0) {
             Gear par = gears.get(parent);
-            double a = Math.toRadians(dirFromParentDeg);
+            double a = Math.toRadians(dirDeg);
             float dist = par.rPitch + g.rPitch;
             g.cx = par.cx + (float) Math.cos(a) * dist;
             g.cy = par.cy + (float) Math.sin(a) * dist;
-            // mesh phase: when the parent has a tooth center pointing at
-            // this gear, this gear must present a GAP at the contact —
-            // derived in the class doc's predecessor notes.
             double ratio = (double) par.teeth / teeth;
             g.phase = (float) (a * (1 + ratio) + Math.PI - Math.PI / teeth);
         } else {
             g.cx = cx; g.cy = cy;
-            g.phase = 0;
         }
         g.rTip = g.rPitch + module * 0.80f;
         g.rRoot = g.rPitch - module * 0.95f;
-        g.outline = gearOutline(teeth, g.rPitch, g.rTip, g.rRoot, style);
+        g.thick = clamp(g.rPitch * 0.11f, 3f, 15f);
+        g.outline = gearOutline(teeth, g.rTip, g.rRoot, style);
         int[] mc = METALS[metal];
         g.bodyShader = new RadialGradient(-g.rPitch * 0.35f, -g.rPitch * 0.35f, g.rPitch * 1.5f,
             new int[]{mc[0], mc[1], mc[2]}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        g.hubShader = new RadialGradient(-g.rPitch * 0.05f, -g.rPitch * 0.05f, g.rPitch * 0.24f,
+            new int[]{0xFFF4F7FC, 0xFF8A93A6, 0xFF2E3440}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+        g.shadowShader = new RadialGradient(0, 0, g.rTip * 1.38f,
+            new int[]{0xC4000000, 0x70000000, 0x00000000}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
         gears.add(g);
         return g;
     }
 
-    private Path gearOutline(int teeth, float rP, float rTip, float rRoot, int style) {
+    private Path gearOutline(int teeth, float rTip, float rRoot, int style) {
         Path path = new Path();
         double pitch = Math.PI * 2 / teeth;
         for (int i = 0; i < teeth; i++) {
             double a0 = i * pitch;
-            if (style == 1) { // escape wheel: leaning pointed teeth
+            if (style == 1) {
                 pt(path, i == 0, a0, rRoot);
                 pt(path, false, a0 + pitch * 0.52, rTip);
                 pt(path, false, a0 + pitch * 0.98, rRoot);
@@ -132,81 +158,65 @@ public class GearworksView extends View {
 
     @Override protected void onSizeChanged(int w, int h, int ow, int oh) {
         W = w; H = h; u = Math.min(w, h);
-        module = u * 0.0115f;
-        gears.clear(); traces.clear(); pulses.clear();
-        // the train: barrel -> center -> third -> escape; barrel -> lower -> pinion
-        addGear(0.34f * w, 0.27f * h, 54, -1, 0, 0, 0);          // 0 barrel (driver)
-        addGear(0, 0, 32, 0, -38, 2, 0);                          // 1 center wheel, steel
-        addGear(0, 0, 24, 1, 95, 1, 0);                           // 2 third wheel, copper
-        addGear(0, 0, 15, 2, 30, 0, 1);                           // 3 escape wheel, brass, pointed
-        addGear(0, 0, 20, 0, 128, 1, 0);                          // 4 lower wheel, copper
-        addGear(0, 0, 12, 4, 80, 2, 0);                           // 5 pinion, steel
-        balCx = 0.70f * w; balCy = 0.80f * h; balR = 0.155f * u;
-        secCx = 0.14f * w; secCy = 0.065f * h;
-        // hairspring spiral (local to balance center)
+        module = u * 0.0111f;
+        gears.clear();
+        // barrel seated in the photograph's brass recess (center ~0.50w, 0.525h)
+        addGear(0.50f * w, 0.525f * h, 54, -1, 0, 0, 0, 0.55f);   // 0 barrel
+        addGear(0, 0, 32, 0, -50, 2, 0, 0.70f);                   // 1 center, steel
+        addGear(0, 0, 24, 1, 100, 1, 0, 0.80f);                   // 2 third, copper
+        addGear(0, 0, 15, 2, 150, 0, 1, 0.95f);                   // 3 escape, brass
+        addGear(0, 0, 20, 0, 140, 1, 0, 0.65f);                   // 4 lower, copper
+        addGear(0, 0, 12, 4, 75, 2, 0, 0.75f);                    // 5 pinion, steel
+        balCx = 0.66f * w; balCy = 0.83f * h; balR = 0.15f * u;
+        secCx = 0.40f * w; secCy = 0.085f * h;
         springSpiral = new Path();
         for (int i = 0; i <= 220; i++) {
             double t = i / 220.0, ang = t * Math.PI * 7.5, r = balR * 0.62 * t;
             float x = (float) Math.cos(ang) * (float) r, y = (float) Math.sin(ang) * (float) r;
             if (i == 0) springSpiral.moveTo(x, y); else springSpiral.lineTo(x, y);
         }
-        // circuit traces: seeded Manhattan walks on the plate
-        Random rnd = new Random(42);
-        for (int i = 0; i < 26; i++) {
-            Path t = new Path();
-            float x = rnd.nextFloat() * w, y = rnd.nextFloat() * h;
-            t.moveTo(x, y);
-            int segs = 2 + rnd.nextInt(4);
-            for (int sgm = 0; sgm < segs; sgm++) {
-                float len = (30 + rnd.nextFloat() * 120) * (u / 900f);
-                if (rnd.nextBoolean()) x += (rnd.nextBoolean() ? len : -len);
-                else y += (rnd.nextBoolean() ? len : -len);
-                t.lineTo(x, y);
-            }
-            traces.add(t);
-            if (i % 8 == 0) pulses.add(new PathMeasure(t, false));
-        }
-        bgShader = new LinearGradient(0, 0, 0, h,
-            new int[]{0xFF0D1017, 0xFF07090E, 0xFF04050A}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-        vignette = new RadialGradient(w / 2f, h * 0.42f, Math.max(w, h) * 0.78f,
-            new int[]{0x00000000, 0x55000000, 0xD8000000}, new float[]{0.52f, 0.8f, 1f}, Shader.TileMode.CLAMP);
-        glowWarm = new RadialGradient(0.34f * w, 0.27f * h, u * 0.75f,
-            new int[]{0x2ECC9A27, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
-        glowCool = new RadialGradient(0.72f * w, 0.78f * h, u * 0.6f,
-            new int[]{0x1E35F0FF, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        float mx = u * 0.055f, my = u * 0.055f;
+        plateRect.set(-mx, -my, w + mx, h + my);
+        vignette = new RadialGradient(w / 2f, h * 0.42f, Math.max(w, h) * 0.80f,
+            new int[]{0x00000000, 0x38000000, 0xB0000000}, new float[]{0.55f, 0.82f, 1f}, Shader.TileMode.CLAMP);
     }
 
-    private float gearAngle(int idx, double t, float driverAngle) {
+    private float gearAngle(int idx, float driverAngle) {
         Gear g = gears.get(idx);
         if (g.parent < 0) return driverAngle;
-        float parentAngle = gearAngle(g.parent, t, driverAngle);
         Gear par = gears.get(g.parent);
-        return -(float) par.teeth / g.teeth * parentAngle + g.phase;
+        return -(float) par.teeth / g.teeth * gearAngle(g.parent, driverAngle) + g.phase;
     }
 
     // ---------------- drawing ----------------
     @Override protected void onDraw(Canvas c) {
         if (W == 0) return;
         double t = SystemClock.uptimeMillis() / 1000.0;
-        float driver = (float) Math.toRadians(t * 6.0); // barrel: one rev / minute
+        tiltX += (rawTx - tiltX) * 0.05f;
+        tiltY += (rawTy - tiltY) * 0.05f;
+        float driver = (float) Math.toRadians(t * 6.0);
 
-        // plate
-        p.setShader(bgShader); p.setStyle(Paint.Style.FILL);
-        c.drawRect(0, 0, W, H, p);
-        p.setShader(glowWarm); c.drawRect(0, 0, W, H, p);
-        p.setShader(glowCool); c.drawRect(0, 0, W, H, p);
-        p.setShader(null);
-        drawTraces(c, t);
-        drawEngraving(c);
-
-        // gears (painter's order: barrel first, escape last = on top)
-        for (int i = 0; i < gears.size(); i++) {
-            drawGear(c, gears.get(i), (float) Math.toDegrees(gearAngle(i, t, driver)), t);
+        // the photograph (the floor of the world — shifts least)
+        if (plate != null) {
+            c.save();
+            c.translate(shiftX(0.30f), shiftY(0.30f));
+            c.drawBitmap(plate, null, plateRect, null);
+            c.restore();
+        } else {
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFF07090E);
+            c.drawRect(0, 0, W, H, p);
         }
+        // contact shadows pooled on the plate
+        for (Gear g : gears) drawContactShadow(c, g.cx, g.cy, g.rTip, g.shadowShader);
+        drawContactShadow(c, balCx, balCy, balR * 1.15f, null);
+        drawContactShadow(c, secCx, secCy, module * 9.5f, null);
+
+        for (int i = 0; i < gears.size(); i++) {
+            drawGear(c, gears.get(i), (float) Math.toDegrees(gearAngle(i, driver)));
+        }
+        drawBarrelBridge(c);
         drawSeconds(c, t);
         drawBalance(c, t);
-        drawScrews(c);
-        drawLeds(c, t);
         drawSweep(c, t);
         p.setShader(vignette); p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
@@ -215,86 +225,81 @@ public class GearworksView extends View {
         if (running) postInvalidateDelayed(16);
     }
 
-    private void drawTraces(Canvas c, double t) {
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(Math.max(2f, u * 0.0035f));
-        pStroke.setColor(0x593A2A18);
-        for (Path tr : traces) c.drawPath(tr, pStroke);
-        pStroke.setColor(0x2E35F0FF);
-        for (int i = 0; i < traces.size(); i += 5) c.drawPath(traces.get(i), pStroke);
-        // travelling energy pulses
-        float[] pos = new float[2], tan = new float[2];
-        for (int i = 0; i < pulses.size(); i++) {
-            PathMeasure pm = pulses.get(i);
-            float d = (float) ((t * u * 0.14 + i * 977) % pm.getLength());
-            if (pm.getPosTan(d, pos, tan)) {
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(0x3535F0FF); c.drawCircle(pos[0], pos[1], u * 0.016f, p);
-                p.setColor(0xFF9BFAFF); c.drawCircle(pos[0], pos[1], u * 0.0055f, p);
-            }
+    private void drawContactShadow(Canvas c, float bx, float by, float r, Shader shader) {
+        float x = bx + shiftX(0.30f) + r * 0.10f;
+        float y = by + shiftY(0.30f) + r * 0.16f;
+        c.save();
+        c.translate(x, y);
+        c.scale(1f, 0.94f);
+        if (shader != null) {
+            p.setShader(shader);
+        } else {
+            p.setShader(new RadialGradient(0, 0, r * 1.35f,
+                new int[]{0xB4000000, 0x60000000, 0x00000000}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP));
         }
-        // pads at trace ends: small copper dots grid feel — cheap: reuse trace starts
-        p.setStyle(Paint.Style.FILL); p.setColor(0x66B87333);
-        Random rnd = new Random(7);
-        for (int i = 0; i < 40; i++) {
-            c.drawCircle(rnd.nextFloat() * W, rnd.nextFloat() * H, u * 0.004f, p);
-        }
-    }
-
-    private void drawEngraving(Canvas c) {
         p.setStyle(Paint.Style.FILL);
-        p.setTypeface(android.graphics.Typeface.MONOSPACE);
-        p.setTextSize(u * 0.020f);
-        p.setColor(0x8AC9A227);
-        c.drawText("NEXUS GEARWORKS", u * 0.045f, H - u * 0.055f, p);
-        p.setTextSize(u * 0.016f);
-        p.setColor(0x5EC9A227);
-        c.drawText("CALIBRE 01 · TWENTY-ONE JEWELS", u * 0.045f, H - u * 0.028f, p);
-        p.setTextAlign(Paint.Align.RIGHT);
-        c.drawText("EST. 2026", W - u * 0.045f, H - u * 0.055f, p);
-        p.setTextAlign(Paint.Align.LEFT);
+        c.drawCircle(0, 0, r * 1.35f, p);
+        p.setShader(null);
+        c.restore();
     }
 
-    private void drawGear(Canvas c, Gear g, float angleDeg, double t) {
+    private void drawGear(Canvas c, Gear g, float angleDeg) {
         int[] mc = METALS[g.metal];
+        float dx = g.cx + shiftX(g.z), dy = g.cy + shiftY(g.z);
         c.save();
-        c.translate(g.cx, g.cy);
-        // drop shadow (unrotated)
-        c.save();
-        c.translate(u * 0.008f, u * 0.012f);
-        p.setStyle(Paint.Style.FILL); p.setShader(null); p.setColor(0xA6000000);
-        c.drawPath(g.outline, p);
-        c.restore();
+        c.translate(dx, dy);
         c.rotate(angleDeg);
-        // body
+        // extruded flank: the SIDE of the gear, stepped down-right
+        int steps = 4;
+        float sx = g.thick * 0.55f / steps, sy = g.thick / steps;
+        p.setStyle(Paint.Style.FILL); p.setShader(null);
+        p.setColor(darken(mc[2], 0.55f));
+        c.save();
+        for (int s = 0; s < steps; s++) {
+            c.translate(sx, sy);
+            c.drawPath(g.outline, p);
+        }
+        c.restore();
+        // top face
         p.setShader(g.bodyShader);
         c.drawPath(g.outline, p);
         p.setShader(null);
-        // rim ring
+        // brushed-metal rings
         pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setColor(0x24FFFFFF);
+        for (float fr : new float[]{0.45f, 0.63f, 0.80f}) {
+            pStroke.setStrokeWidth(module * 0.30f);
+            c.drawCircle(0, 0, g.rRoot * fr, pStroke);
+        }
+        pStroke.setColor(0x18000000);
+        for (float fr : new float[]{0.54f, 0.72f}) {
+            pStroke.setStrokeWidth(module * 0.22f);
+            c.drawCircle(0, 0, g.rRoot * fr, pStroke);
+        }
+        // rim
         pStroke.setStrokeWidth(module * 0.55f);
         pStroke.setColor(mc[2]);
         c.drawCircle(0, 0, g.rRoot - module * 0.5f, pStroke);
-        pStroke.setStrokeWidth(module * 0.16f);
-        pStroke.setColor(0x55FFFFFF);
+        pStroke.setStrokeWidth(module * 0.15f);
+        pStroke.setColor(0x50FFFFFF);
         c.drawCircle(0, 0, g.rRoot - module * 0.95f, pStroke);
-        // lightening holes / spokes
+        // lightening holes with inner walls, or spokes
         int holes = g.teeth >= 30 ? 5 : g.teeth >= 18 ? 4 : 0;
         if (holes > 0) {
             float hr = g.rPitch * 0.20f, ring = g.rPitch * 0.60f;
-            p.setStyle(Paint.Style.FILL); p.setColor(0xB3080A0E);
             for (int i = 0; i < holes; i++) {
                 double a = i * Math.PI * 2 / holes;
-                c.drawCircle((float) Math.cos(a) * ring, (float) Math.sin(a) * ring, hr, p);
-            }
-            pStroke.setStrokeWidth(module * 0.14f); pStroke.setColor(0x40FFFFFF);
-            for (int i = 0; i < holes; i++) {
-                double a = i * Math.PI * 2 / holes;
-                c.drawCircle((float) Math.cos(a) * ring, (float) Math.sin(a) * ring, hr, pStroke);
+                float hx = (float) Math.cos(a) * ring, hy = (float) Math.sin(a) * ring;
+                p.setStyle(Paint.Style.FILL); p.setColor(0xE60A0C10);
+                c.drawCircle(hx, hy, hr, p);
+                pStroke.setStrokeWidth(module * 0.16f);
+                pStroke.setColor(0x59000000);
+                c.drawArc(hx - hr, hy - hr, hx + hr, hy + hr, 15, 150, false, pStroke);
+                pStroke.setColor(0x4DFFFFFF);
+                c.drawArc(hx - hr, hy - hr, hx + hr, hy + hr, 195, 150, false, pStroke);
             }
         } else if (g.teeth >= 12) {
-            // cross spokes for small wheels
-            pStroke.setStrokeWidth(module * 0.5f); pStroke.setColor(mc[2]);
+            pStroke.setStrokeWidth(module * 0.55f); pStroke.setColor(darken(mc[2], 0.8f));
             for (int i = 0; i < 4; i++) {
                 double a = i * Math.PI / 2;
                 c.drawLine(0, 0, (float) Math.cos(a) * g.rRoot * 0.92f, (float) Math.sin(a) * g.rRoot * 0.92f, pStroke);
@@ -304,123 +309,202 @@ public class GearworksView extends View {
         pStroke.setStrokeWidth(module * 0.5f);
         pStroke.setColor(0x2EFFFFFF);
         c.drawArc(-g.rPitch * 0.8f, -g.rPitch * 0.8f, g.rPitch * 0.8f, g.rPitch * 0.8f, 195, 55, false, pStroke);
-        // hub + jewel
+        c.restore();
+        // fixed-light overlay (screen space: stays put while metal turns)
+        c.save();
+        c.translate(dx, dy);
+        Path clip = new Path();
+        clip.addCircle(0, 0, g.rRoot * 1.01f, Path.Direction.CW);
+        c.clipPath(clip);
+        Shader hi = new RadialGradient(-g.rPitch * 0.55f, -g.rPitch * 0.55f, g.rPitch * 0.95f,
+            new int[]{0x59FFFFFF, 0x00FFFFFF}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(hi); p.setStyle(Paint.Style.FILL);
+        c.drawCircle(0, 0, g.rRoot, p);
+        Shader sh = new RadialGradient(g.rPitch * 0.6f, g.rPitch * 0.65f, g.rPitch * 1.05f,
+            new int[]{0x6B000000, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(sh);
+        c.drawCircle(0, 0, g.rRoot, p);
+        p.setShader(null);
+        c.restore();
+        // hub + jewel (fixed light: specular stays upper-left)
+        c.save();
+        c.translate(dx, dy);
         p.setStyle(Paint.Style.FILL);
-        p.setColor(mc[2]);
-        c.drawCircle(0, 0, g.rPitch * 0.20f, p);
-        p.setColor(mc[0]);
-        c.drawCircle(0, 0, g.rPitch * 0.13f, p);
-        p.setColor(0xFFE0344A); // ruby endstone
-        c.drawCircle(0, 0, Math.max(u * 0.008f, g.rPitch * 0.055f), p);
-        p.setColor(0xCCFFFFFF);
-        c.drawCircle(-g.rPitch * 0.02f, -g.rPitch * 0.02f, Math.max(1.6f, g.rPitch * 0.018f), p);
+        p.setColor(0xFF14161C);
+        c.drawCircle(0, 0, g.rPitch * 0.215f, p);
+        p.setShader(g.hubShader);
+        c.drawCircle(0, 0, g.rPitch * 0.16f, p);
+        p.setShader(null);
+        float jr = Math.max(u * 0.009f, g.rPitch * 0.062f);
+        p.setColor(0xFF5E0A18);
+        c.drawCircle(0, 0, jr * 1.35f, p);
+        p.setColor(0xFFE0344A);
+        c.drawCircle(0, 0, jr, p);
+        p.setColor(0xD9FFFFFF);
+        c.drawCircle(-jr * 0.35f, -jr * 0.35f, jr * 0.30f, p);
+        c.restore();
+    }
+
+    private void drawBarrelBridge(Canvas c) {
+        Gear b = gears.get(0);
+        float hx = b.cx + shiftX(b.z), hy = b.cy + shiftY(b.z);
+        float fx = hx - b.rPitch * 0.95f, fy = hy - b.rPitch * 0.90f;
+        // shadow of the bridge on the barrel
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeCap(Paint.Cap.ROUND);
+        pStroke.setStrokeWidth(b.rPitch * 0.40f);
+        pStroke.setColor(0x59000000);
+        c.drawLine(fx + b.rPitch * 0.06f, fy + b.rPitch * 0.09f, hx + b.rPitch * 0.06f, hy + b.rPitch * 0.09f, pStroke);
+        // bridge body with Geneva stripes, clipped to the bar
+        c.save();
+        Path bar = new Path();
+        bar.addCircle(hx, hy, b.rPitch * 0.52f, Path.Direction.CW);
+        float ang = (float) Math.atan2(hy - fy, hx - fx);
+        float bw = b.rPitch * 0.20f;
+        float px = (float) Math.cos(ang + Math.PI / 2) * bw, py = (float) Math.sin(ang + Math.PI / 2) * bw;
+        bar.moveTo(fx - px, fy - py); bar.lineTo(hx - px, hy - py);
+        bar.lineTo(hx + px, hy + py); bar.lineTo(fx + px, fy + py); bar.close();
+        bar.addCircle(fx, fy, bw * 1.15f, Path.Direction.CW);
+        c.clipPath(bar);
+        Shader grad = new LinearGradient(fx, fy, hx, hy,
+            new int[]{0xFF8A93A6, 0xFFC7CEDD, 0xFF5A6376}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(grad); p.setStyle(Paint.Style.FILL);
+        c.drawRect(Math.min(fx, hx) - bw * 2, Math.min(fy, hy) - bw * 2, Math.max(fx, hx) + bw * 2, Math.max(fy, hy) + bw * 2, p);
+        p.setShader(null);
+        pStroke.setStrokeWidth(b.rPitch * 0.085f);
+        pStroke.setColor(0x30FFFFFF);
+        for (int i = -3; i <= 5; i++) {
+            float ox = (float) Math.cos(ang) * i * b.rPitch * 0.17f;
+            float oy = (float) Math.sin(ang) * i * b.rPitch * 0.17f;
+            c.drawLine(fx + ox - px * 1.6f, fy + oy - py * 1.6f, fx + ox + px * 1.6f, fy + oy + py * 1.6f, pStroke);
+        }
+        c.restore();
+        pStroke.setStrokeWidth(Math.max(1.5f, module * 0.14f));
+        pStroke.setColor(0x66000000);
+        c.drawCircle(hx, hy, b.rPitch * 0.52f, pStroke);
+        // foot screw + jeweled hub bearing
+        drawScrewAt(c, fx, fy, b.rPitch * 0.17f, 35f);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFC9A227);
+        c.drawCircle(hx, hy, b.rPitch * 0.15f, p);
+        p.setColor(0xFF5E0A18);
+        c.drawCircle(hx, hy, b.rPitch * 0.105f, p);
+        p.setColor(0xFFE0344A);
+        c.drawCircle(hx, hy, b.rPitch * 0.082f, p);
+        p.setColor(0xD9FFFFFF);
+        c.drawCircle(hx - b.rPitch * 0.03f, hy - b.rPitch * 0.03f, b.rPitch * 0.024f, p);
+        pStroke.setStrokeCap(Paint.Cap.BUTT);
+    }
+
+    private void drawScrewAt(Canvas c, float x, float y, float r, float slotDeg) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x66000000);
+        c.drawCircle(x + r * 0.18f, y + r * 0.26f, r, p);
+        Shader sg = new RadialGradient(x - r * 0.3f, y - r * 0.3f, r * 1.5f,
+            new int[]{0xFFF4F7FC, 0xFF8A93A6, 0xFF3E4656}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(sg);
+        c.drawCircle(x, y, r, p);
+        p.setShader(null);
+        c.save();
+        c.translate(x, y); c.rotate(slotDeg);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(2f, r * 0.22f));
+        pStroke.setColor(0xFF1B1F27);
+        c.drawLine(-r * 0.78f, 0, r * 0.78f, 0, pStroke);
         c.restore();
     }
 
     private void drawSeconds(Canvas c, double t) {
-        // ticking seconds pinion in its own subdial ring, top-left
+        float x = secCx + shiftX(0.85f), y = secCy + shiftY(0.85f);
         float r = module * 6f;
         pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(module * 0.22f); pStroke.setColor(0x88C9A227);
-        c.drawCircle(secCx, secCy, r * 1.45f, pStroke);
+        pStroke.setStrokeWidth(module * 0.30f);
+        pStroke.setColor(0xFF3A2E0C);
+        c.drawCircle(x, y + module * 0.22f, r * 1.45f, pStroke);
+        pStroke.setColor(0xFFC9A227);
+        c.drawCircle(x, y, r * 1.45f, pStroke);
+        pStroke.setStrokeWidth(module * 0.20f);
+        pStroke.setColor(0xDDC9A227);
         for (int i = 0; i < 12; i++) {
             double a = i * Math.PI / 6;
-            float r1 = r * 1.30f, r2 = r * (i % 3 == 0 ? 1.08f : 1.18f);
-            c.drawLine(secCx + (float) Math.cos(a) * r1, secCy + (float) Math.sin(a) * r1,
-                       secCx + (float) Math.cos(a) * r2, secCy + (float) Math.sin(a) * r2, pStroke);
+            float r1 = r * 1.28f, r2 = r * (i % 3 == 0 ? 1.06f : 1.17f);
+            c.drawLine(x + (float) Math.cos(a) * r1, y + (float) Math.sin(a) * r1,
+                       x + (float) Math.cos(a) * r2, y + (float) Math.sin(a) * r2, pStroke);
         }
         double whole = Math.floor(t), frac = t - whole;
         double ease = frac < 0.16 ? 1 - Math.pow(1 - frac / 0.16, 3) : 1;
-        float ang = (float) ((whole + ease) * 30.0); // one tooth per second
+        float ang = (float) ((whole + ease) * 30.0);
         c.save();
-        c.translate(secCx, secCy);
+        c.translate(x, y);
         c.rotate(ang);
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFFC9A227);
         Path hand = new Path();
         hand.moveTo(-r * 0.10f, r * 0.30f); hand.lineTo(0, -r * 1.18f); hand.lineTo(r * 0.10f, r * 0.30f); hand.close();
+        p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
+        c.save(); c.translate(module * 0.35f, module * 0.5f); c.drawPath(hand, p); c.restore();
+        p.setColor(0xFFEFD08A);
         c.drawPath(hand, p);
         c.restore();
         p.setColor(0xFFD6DEEC);
-        c.drawCircle(secCx, secCy, r * 0.16f, p);
+        c.drawCircle(x, y, r * 0.16f, p);
     }
 
     private void drawBalance(Canvas c, double t) {
         double osc = Math.sin(t * Math.PI * 2 / 2.6);
         float ang = (float) (osc * 125.0);
-        // hairspring: breathes (scale) and turns a little with the balance
+        float x = balCx + shiftX(0.90f), y = balCy + shiftY(0.90f);
         c.save();
-        c.translate(balCx, balCy);
+        c.translate(x, y);
         c.save();
         c.rotate(ang * 0.25f);
         float breathe = 1f + (float) osc * 0.045f;
         c.scale(breathe, breathe);
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0028f));
-        pStroke.setColor(0xB86A7FD8); // blued steel
+        pStroke.setColor(0xB86A7FD8);
         c.drawPath(springSpiral, pStroke);
         c.restore();
-        // balance rim + arms + timing screws
         c.rotate(ang);
+        // rim with a dark under-copy for thickness
         pStroke.setStrokeWidth(u * 0.020f);
+        pStroke.setColor(0xFF4A3A08);
+        c.drawCircle(u * 0.006f, u * 0.009f, balR, pStroke);
         pStroke.setColor(0xFFC9A227);
         c.drawCircle(0, 0, balR, pStroke);
         pStroke.setStrokeWidth(u * 0.010f);
         pStroke.setColor(0xFF8A93A6);
         c.drawCircle(0, 0, balR * 0.94f, pStroke);
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFFC9A227);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF6E5210);
+        c.drawRect(-balR, -u * 0.012f + u * 0.006f, balR, u * 0.012f + u * 0.006f, p);
+        p.setColor(0xFFC9A227);
         c.drawRect(-balR, -u * 0.012f, balR, u * 0.012f, p);
         for (int i = 0; i < 8; i++) {
             double a = i * Math.PI / 4;
-            float x = (float) Math.cos(a) * balR, y = (float) Math.sin(a) * balR;
+            float sx = (float) Math.cos(a) * balR, sy = (float) Math.sin(a) * balR;
             p.setColor(0xFFEFD08A);
-            c.drawCircle(x, y, u * 0.013f, p);
+            c.drawCircle(sx, sy, u * 0.013f, p);
             p.setColor(0xFF6E5210);
-            c.drawCircle(x, y, u * 0.006f, p);
+            c.drawCircle(sx, sy, u * 0.006f, p);
         }
-        p.setColor(0xFFE0344A);
-        c.drawCircle(0, 0, u * 0.016f, p);
         c.restore();
-        // bridge over the balance: a cock arm from the top-right
+        // bridge arm (shadow copy, then steel) + foot screw + jewel
+        float ax = x + balR * 0.9f, ay = y - balR * 1.25f;
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeCap(Paint.Cap.ROUND);
+        pStroke.setStrokeWidth(u * 0.034f);
+        pStroke.setColor(0x59000000);
+        c.drawLine(ax + u * 0.008f, ay + u * 0.012f, x + u * 0.008f, y + u * 0.012f, pStroke);
         pStroke.setStrokeWidth(u * 0.030f);
-        pStroke.setColor(0xAA8A93A6);
-        c.drawLine(balCx + balR * 0.9f, balCy - balR * 1.25f, balCx, balCy, pStroke);
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFF3E4656);
-        c.drawCircle(balCx + balR * 0.9f, balCy - balR * 1.25f, u * 0.030f, p);
-    }
-
-    private void drawScrews(Canvas c) {
-        float[][] pos = {
-            {u * 0.055f, u * 0.055f}, {W - u * 0.055f, u * 0.055f},
-            {u * 0.055f, H - u * 0.11f}, {W - u * 0.055f, H - u * 0.11f},
-            {W - u * 0.055f, H * 0.52f}, {u * 0.055f, H * 0.60f}
-        };
-        for (int i = 0; i < pos.length; i++) {
-            float x = pos[i][0], y = pos[i][1], r = u * 0.020f;
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(0xFF5A6376); c.drawCircle(x, y, r, p);
-            p.setColor(0xFFD6DEEC); c.drawCircle(x - r * 0.25f, y - r * 0.25f, r * 0.45f, p);
-            c.save();
-            c.translate(x, y); c.rotate(screwAng[i]);
-            pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setStrokeWidth(Math.max(2f, u * 0.004f)); pStroke.setColor(0xFF22262F);
-            c.drawLine(-r * 0.8f, 0, r * 0.8f, 0, pStroke);
-            c.restore();
-        }
-    }
-
-    private void drawLeds(Canvas c, double t) {
-        float[][] pos = {{0.86f, 0.36f}, {0.10f, 0.44f}, {0.90f, 0.90f}};
-        int[] cols = {0xFF35F0FF, 0xFFFFB340, 0xFF51FF8A};
-        for (int i = 0; i < 3; i++) {
-            float x = pos[i][0] * W, y = pos[i][1] * H;
-            float a = 0.45f + 0.55f * (float) (0.5 + 0.5 * Math.sin(t * (1.3 + i * 0.7) + i * 2.1));
-            int col = cols[i];
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (a * 60), Color.red(col), Color.green(col), Color.blue(col)));
-            c.drawCircle(x, y, u * 0.020f, p);
-            p.setColor(Color.argb((int) (a * 255), Color.red(col), Color.green(col), Color.blue(col)));
-            c.drawCircle(x, y, u * 0.006f, p);
-        }
+        pStroke.setColor(0xFF9AA3B5);
+        c.drawLine(ax, ay, x, y, pStroke);
+        pStroke.setStrokeCap(Paint.Cap.BUTT);
+        drawScrewAt(c, ax, ay, u * 0.028f, 115f);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF5E0A18);
+        c.drawCircle(x, y, u * 0.020f, p);
+        p.setColor(0xFFE0344A);
+        c.drawCircle(x, y, u * 0.015f, p);
+        p.setColor(0xD9FFFFFF);
+        c.drawCircle(x - u * 0.005f, y - u * 0.005f, u * 0.004f, p);
     }
 
     private void drawSweep(Canvas c, double t) {
@@ -432,10 +516,14 @@ public class GearworksView extends View {
         c.translate(x, 0);
         c.rotate(18);
         Shader sweep = new LinearGradient(-u * 0.16f, 0, u * 0.16f, 0,
-            new int[]{0x00FFFFFF, 0x14FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+            new int[]{0x00FFFFFF, 0x10FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
         p.setShader(sweep); p.setStyle(Paint.Style.FILL);
         c.drawRect(-u * 0.16f, -H * 0.3f, u * 0.16f, H * 1.3f, p);
         p.setShader(null);
         c.restore();
+    }
+
+    private static int darken(int col, float f) {
+        return Color.rgb((int) (Color.red(col) * f), (int) (Color.green(col) * f), (int) (Color.blue(col) * f));
     }
 }

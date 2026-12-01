@@ -8,7 +8,7 @@ set -euo pipefail
 BT="$ANDROID_HOME/build-tools/36.0.0"; AJ="$ANDROID_HOME/platforms/android-36/android.jar"
 P="$(cd "$(dirname "$0")" && pwd)"; OUT="$P/build"; rm -rf "$OUT"; mkdir -p "$OUT/classes" "$OUT/dex" "$OUT/gen"
 "$BT/aapt2" compile --dir "$P/app/res" -o "$OUT/res.zip"
-"$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$AJ" --manifest "$P/app/AndroidManifest.xml" --version-code 1 --version-name 0.1 --java "$OUT/gen" "$OUT/res.zip"
+"$BT/aapt2" link -o "$OUT/unsigned.apk" -I "$AJ" --manifest "$P/app/AndroidManifest.xml" --version-code 2 --version-name 0.2 --java "$OUT/gen" "$OUT/res.zip"
 javac -encoding UTF-8 -source 8 -target 8 -classpath "$AJ" -d "$OUT/classes" $(find "$P/app/src" "$OUT/gen" -name '*.java')
 "$BT/d8" --min-api 24 --output "$OUT/dex" $(find "$OUT/classes" -name '*.class')
 (cd "$OUT/dex" && zip -q "$OUT/unsigned.apk" classes.dex)
