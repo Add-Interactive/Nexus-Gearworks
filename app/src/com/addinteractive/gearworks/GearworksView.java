@@ -639,7 +639,7 @@ public class GearworksView extends View implements SensorEventListener {
         hand.moveTo(-r * 0.10f, r * 0.30f); hand.lineTo(0, -r * 1.18f); hand.lineTo(r * 0.10f, r * 0.30f); hand.close();
         p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
         c.save(); c.translate(module * 0.35f, module * 0.5f); c.drawPath(hand, p); c.restore();
-        p.setColor(0xFFEFD08A);
+        p.setColor(0xFF2E1608);
         c.drawPath(hand, p);
         c.restore();
         p.setColor(0xFFD6DEEC);
@@ -738,20 +738,20 @@ public class GearworksView extends View implements SensorEventListener {
         // colon: two brass dots, breathing once per second
         p.setStyle(Paint.Style.FILL);
         int alpha = (int) (140 + 115 * (0.5f + 0.5f * Math.sin(SystemClock.uptimeMillis() / 500.0)));
-        p.setColor(Color.argb(alpha, 0xE8, 0xED, 0xF5));
+        p.setColor(Color.argb(alpha, 0xFF, 0xD9, 0xA0));
         c.drawCircle(colonCx, cy - cardH * 0.20f, cardW * 0.055f, p);
         c.drawCircle(colonCx, cy + cardH * 0.20f, cardW * 0.055f, p);
         // AM / PM mini panel
         float pmCx = slotCx[3] + cardW / 2f + cardGap + pmW / 2f;
         float pmH = cardH * 0.52f;
         Shader pmFace = new LinearGradient(0, cy - pmH / 2f, 0, cy + pmH / 2f,
-            new int[]{0xFFF8FAFC, 0xFFC7CEDD, 0xFF5F6879, 0xFFAEB8CC, 0xFFE8EDF5},
+            new int[]{0xFFFFE9C4, 0xFFF0B27F, 0xFF9C5A30, 0xFFD99A63, 0xFFF7CD9E},
             new float[]{0f, 0.38f, 0.52f, 0.66f, 1f}, Shader.TileMode.CLAMP);
         p.setShader(pmFace);
         c.drawRoundRect(pmCx - pmW / 2f, cy - pmH / 2f, pmCx + pmW / 2f, cy + pmH / 2f, u * 0.010f, u * 0.010f, p);
         p.setShader(null);
         pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0016f));
-        pStroke.setColor(0x8C14161C);
+        pStroke.setColor(0x8C2A1408);
         c.drawRoundRect(pmCx - pmW / 2f, cy - pmH / 2f, pmCx + pmW / 2f, cy + pmH / 2f, u * 0.010f, u * 0.010f, pStroke);
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
@@ -784,10 +784,10 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setStrokeWidth(Math.max(1.5f, cardH * 0.012f));
         pStroke.setColor(0xE6000000);
         c.drawLine(cx - cardW / 2f, cy, cx + cardW / 2f, cy, pStroke);
-        p.setStyle(Paint.Style.FILL); p.setColor(0xFF2A2E37);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF3A2412);
         c.drawCircle(cx - cardW / 2f + cardW * 0.045f, cy, cardW * 0.032f, p);
         c.drawCircle(cx + cardW / 2f - cardW * 0.045f, cy, cardW * 0.032f, p);
-        p.setColor(0xCCFFFFFF);
+        p.setColor(0xCCFFE9C9);
         c.drawCircle(cx - cardW / 2f + cardW * 0.038f, cy - cardW * 0.010f, cardW * 0.011f, p);
         c.drawCircle(cx + cardW / 2f - cardW * 0.052f, cy - cardW * 0.010f, cardW * 0.011f, p);
     }
@@ -803,8 +803,10 @@ public class GearworksView extends View implements SensorEventListener {
         c.translate(cx, cy);
         c.scale(1f, sy);
         c.translate(-cx, -cy);
+        // Jeff (v0.14): COPPER tiles — warm metal with a bright
+        // shine band rolling through the middle stops.
         Shader face = new LinearGradient(0, t, 0, b,
-            new int[]{0xFFF8FAFC, 0xFFD9E0EC, 0xFF8E99AE, 0xFF565F70, 0xFF9AA6BC, 0xFFE8EDF5},
+            new int[]{0xFFFFE9C4, 0xFFF7B98A, 0xFFDD9259, 0xFF8A4B26, 0xFFCE7F47, 0xFFF2C49B},
             new float[]{0f, 0.30f, 0.46f, 0.54f, 0.68f, 1f}, Shader.TileMode.CLAMP);
         p.setShader(face); p.setStyle(Paint.Style.FILL);
         c.drawRoundRect(l, t, r, b, cardW * 0.08f, cardW * 0.08f, p);
@@ -813,9 +815,9 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(cardH * 0.74f);
         Paint.FontMetrics fm = p.getFontMetrics();
-        p.setColor(0xBFFFFFFF); // engraved: light lip below, dark face above
+        p.setColor(0xBFFFE3C2); // engraved: warm light lip below, dark face above
         c.drawText(String.valueOf(digit), cx, cy - (fm.ascent + fm.descent) / 2f + cardH * 0.014f, p);
-        p.setColor(0xFF171A21);
+        p.setColor(0xFF2A1408);
         c.drawText(String.valueOf(digit), cx, cy - (fm.ascent + fm.descent) / 2f, p);
         if (shade > 0.01f) {
             p.setColor(Color.argb((int) (shade * 200), 0, 0, 0));

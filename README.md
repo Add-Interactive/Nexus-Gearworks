@@ -5,6 +5,12 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.14 — copper time
+
+Jeff: the flip-clock tiles go copper. Polished copper faces
+with a bright shine band, warm engraved digits, bronze hinge
+pins — and the AM/PM tile and colon dots match.
+
 ## v0.13.1 — centred in the ring
 
 Jeff's screenshot: the hub ring sat high inside the plate's
