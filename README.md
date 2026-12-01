@@ -15,7 +15,10 @@ Earth, on a tilted plane with real perspective — bodies
 shrink and pass behind the sun on the far side. Angles seed
 from the real sky (day of year, lunar phase) and advance at
 true relative rates, time-lapsed (Earth 120s/rev, moon 9s).
-The bottom of the movement goes back to clean plate.
+Around everything sits a steampunk CALENDAR RING — twelve
+engraved month segments with day ticks and rivets — and a
+slim date hand rides Earth's angle to point at the current
+date. The bottom of the movement goes back to clean plate.
 
 ## v0.15.1 — front-most, with the globe chart
 
