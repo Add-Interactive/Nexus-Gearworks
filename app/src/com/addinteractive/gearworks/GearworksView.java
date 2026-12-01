@@ -182,7 +182,7 @@ public class GearworksView extends View implements SensorEventListener {
         // flip clock geometry: a wide plate above the gears, not at the very top
         cardW = 0.185f * w; cardH = cardW * 1.30f; cardGap = 0.016f * w;
         colonW = 0.045f * w; pmW = 0.075f * w;
-        clkCx = 0.50f * w; clkTop = 0.062f * h;
+        clkCx = 0.50f * w; clkTop = 0.062f * h + getResources().getDisplayMetrics().density * 50f; // Jeff v0.3.1: 50dp closer to the gears
         // day/night disc mounted on the battery, left-center
         dnCx = 0.175f * w; dnCy = 0.42f * h; dnR = 0.088f * u;
         Random sr = new Random(23);
