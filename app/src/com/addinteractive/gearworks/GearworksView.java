@@ -962,8 +962,9 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setColor(0x38E8EDF5);
         float mOrb = u * 0.034f;
         c.drawCircle(ex, ey, mOrb, pStroke);
-        long days = (cal.getTimeInMillis() - 947183040000L) / 86400000L; // since 2000-01-06.6
-        double phase = (days % 2953) / 2953.0 * 0.0 + ((days / 100.0) % 29.53059) / 29.53059;
+        // lunar phase: ms since the 2000-01-06 new moon, mod one
+        // synodic month (29.53059 days = 2,551,442,976 ms)
+        double phase = ((cal.getTimeInMillis() - 947182440000L) % 2551442976L) / 2551442976.0;
         double sunDir = Math.atan2(y - ey, x - ex);
         double ma = sunDir + phase * Math.PI * 2;
         float mxx = ex + (float) Math.cos(ma) * mOrb, myy = ey + (float) Math.sin(ma) * mOrb;
