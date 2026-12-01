@@ -1,0 +1,36 @@
+# Nexus Gearworks
+
+A fresh start. **Nexus OS was the testbed** — fifteen versions in two
+days proved what Gizmo can build and ship to Jeff's phone. This repo
+is the focused build: a new Android home app, **one mode at a time**,
+starting with Gizmo's Space.
+
+## v0.1 — THE MOVEMENT (an empty app)
+
+Deliberately empty: no UI, no icons, no terminal. The entire app is
+one animated background — **the inside of the phone with the glass
+gone**:
+
+- A **steampunk watch movement** fused with modern electronics,
+  drawn procedurally on canvas (no images, crisp at any resolution)
+- **Gears that genuinely mesh** — one shared module, tooth-count
+  ratios, phase-aligned teeth: barrel → center wheel → third wheel
+  → escape wheel, plus a lower wheel and pinion
+- An **oscillating balance wheel** with a breathing blued-steel
+  hairspring, a **ticking seconds pinion** (one tooth per second,
+  quartz-style ease), ruby endstones, plate screws
+- A dark **circuit plate** underneath: copper Manhattan traces,
+  travelling energy pulses, blinking micro-LEDs, engraved plate text
+  ("NEXUS GEARWORKS · CALIBRE 01 · TWENTY-ONE JEWELS")
+- Warm/cool glows, a slow light sweep across the metal, vignette —
+  portrait-locked, full-screen, settable as the home app
+
+## Roadmap (one mode at a time)
+
+1. **Gizmo's Space** — this movement as the living background; the
+   UI gets built around it, anime-styled and cinematic
+2. Further modes only when the previous one earns its place
+
+Install: download `gearworks.apk` from Releases, open it in Chrome,
+allow the install. It can be set as home (Home → Gearworks → Always)
+and sits happily alongside Nexus OS.
