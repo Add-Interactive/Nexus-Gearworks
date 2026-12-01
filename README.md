@@ -5,6 +5,17 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.14.1 — centred + readable
+
+Jeff: the hub still looked stuck centre, and the seconds
+subdial (bottom left) was too dark to see. The hub centre is
+now locked to exactly the plate recess centre — the same
+0.525h line the barrel gear sits on — so hub ring and
+background ring are concentric by construction. The seconds
+subdial gets a real face (glow, dark warm disc, lighter inner
+field), full-bright gold ticks and a bright gold hand with a
+bronze outline.
+
 ## v0.14 — copper time
 
 Jeff: the flip-clock tiles go copper. Polished copper faces

@@ -615,14 +615,23 @@ public class GearworksView extends View implements SensorEventListener {
     private void drawSeconds(Canvas c, double t) {
         float x = secCx + shiftX(0.85f), y = secCy + shiftY(0.85f);
         float r = module * 6f;
+        // Jeff (v0.14.1): the subdial was too dark to read — give it a
+        // real face: soft glow, dark warm disc, lighter inner field.
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(70, 0xFF, 0xC4, 0x4D));
+        c.drawCircle(x, y, r * 1.85f, p);
+        p.setColor(0xF21E130A);
+        c.drawCircle(x, y, r * 1.45f, p);
+        p.setColor(0xFF3A2410);
+        c.drawCircle(x, y, r * 1.30f, p);
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(module * 0.30f);
         pStroke.setColor(0xFF3A2E0C);
         c.drawCircle(x, y + module * 0.22f, r * 1.45f, pStroke);
-        pStroke.setColor(0xFFC9A227);
+        pStroke.setColor(0xFFE3B341);
         c.drawCircle(x, y, r * 1.45f, pStroke);
         pStroke.setStrokeWidth(module * 0.20f);
-        pStroke.setColor(0xDDC9A227);
+        pStroke.setColor(0xFFF0C75E);
         for (int i = 0; i < 12; i++) {
             double a = i * Math.PI / 6;
             float r1 = r * 1.28f, r2 = r * (i % 3 == 0 ? 1.06f : 1.17f);
@@ -639,8 +648,11 @@ public class GearworksView extends View implements SensorEventListener {
         hand.moveTo(-r * 0.10f, r * 0.30f); hand.lineTo(0, -r * 1.18f); hand.lineTo(r * 0.10f, r * 0.30f); hand.close();
         p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
         c.save(); c.translate(module * 0.35f, module * 0.5f); c.drawPath(hand, p); c.restore();
-        p.setColor(0xFF2E1608);
+        p.setColor(0xFFFFC44D);
         c.drawPath(hand, p);
+        pStroke.setStrokeWidth(Math.max(1f, module * 0.10f));
+        pStroke.setColor(0xFF7A4A16);
+        c.drawPath(hand, pStroke);
         c.restore();
         p.setColor(0xFFD6DEEC);
         c.drawCircle(x, y, r * 0.16f, p);
@@ -1217,7 +1229,7 @@ public class GearworksView extends View implements SensorEventListener {
         // v0.11.1 puts it back to basically screen centre, just ~50px
         // below the original spot. ringR stays 0.365u: the gear
         // train's outer teeth (1.36 x ringR) must fit the width.
-        float baseCy = H * 0.47f + u * 0.10f; // +~15px: centres the hub in the plate recess ring (Jeff screenshot, v0.13.1)
+        float baseCy = H * 0.525f; // Jeff (v0.14.1): hub centre LOCKED to the plate recess centre — the same 0.525h the barrel gear sits on
         ringR = u * 0.365f * (0.78f + 0.22f * e);
         // hologram flicker: a brief dip every ~2.7 seconds
         float flick = (t % 2.7) < 0.055 ? 0.84f : 1f;
