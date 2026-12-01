@@ -5,6 +5,20 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.10.1 — the stuck pods, fixed
+
+Jeff: a few icons stayed small and transparent even at the
+front, "always looking like they are in the back." Found it:
+the pods' entrance stagger multiplied alpha and size by a
+factor tuned for the old 12-pod hub — past slot ~12 it never
+reached full, so the last several pods (the WhatsApp /
+Facebook / Instagram / Spotify / Files end of the ball) were
+permanently capped at half-to-three-quarter brightness and
+size no matter where they sat. The stagger is now scaled by
+pod count and completes for every pod; the cascade-in on open
+still ripples. The bug had been there since the hub grew in
+v0.7 — v0.10's brighter front row is what exposed it.
+
 ## v0.10 — TRACKBALL (every icon can reach the front)
 
 Jeff's report: some icons couldn't be brought to the front, and

@@ -1696,7 +1696,12 @@ public class GearworksView extends View implements SensorEventListener {
 
     private void drawPod(Canvas c, int i, float x, float y, float z, float podR, float e, double t) {
         Slot s = i < slots.size() ? slots.get(i) : addSlot;
-        float ip = clamp(e * 1.6f - i * 0.055f, 0f, 1f);
+        // intro stagger, scaled by pod count so the cascade COMPLETES
+        // for every pod: at e=1, ip=1 for all slots. (The old fixed
+        // 1.6 cap, tuned for 12 pods, left slots past ~#12 stuck at
+        // partial alpha/size forever once the hub grew to 21+.)
+        int nPods = slots.size() + 1;
+        float ip = clamp(e * (1f + nPods * 0.055f) - i * 0.055f, 0f, 1f);
         if (ip <= 0.01f) { s.x = -9999; s.front = false; return; }
         float bp = 1f;
         if (s.bornMs > 0) {
