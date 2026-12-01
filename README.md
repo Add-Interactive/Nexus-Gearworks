@@ -5,6 +5,30 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.12 — CONTROL HUB (the all-apps button grows up)
+
+The nine-dot pod no longer opens a plain grid — it opens the
+**Control Hub**, Jeff's full phone control center, built as a
+shell to be populated over time:
+
+- **Main window** taking ~70% of the screen, floating over the
+  sphere: hard dark panel, glowing cyan edges, anime corner
+  brackets, a title strip with cycling status ticks — the
+  all-apps grid lives inside it.
+- **Terminal window underneath**: same hard-panel treatment
+  with extra frame animation (a scan dot travelling its edge,
+  a blinking eye), running a **live readout of real data** —
+  device, Android version, battery, RAM, Wi-Fi, uptime, pod
+  count, local time — lines cascading in on open, cursor blinking.
+- **Slide-out drawers on both sides**, opened from glowing
+  edge tabs (SYS left, APPS right) that pulse and ride the
+  drawer's edge as it slides. Left drawer: real system links
+  (Settings home, Wi-Fi, Bluetooth, Display, Sound, Apps,
+  Storage, Security, Location, About) that open the real
+  Android pages. Right drawer: quick-launch rows for the
+  sphere's own apps. Rows cascade in; tap outside or Back
+  closes; Back steps drawer → hub → sphere as before.
+
 ## v0.11.1 — hub position correction
 
 Jeff: v0.11 dropped the hub too far. It only needed to move

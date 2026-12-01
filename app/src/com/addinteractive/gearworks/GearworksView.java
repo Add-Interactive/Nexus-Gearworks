@@ -13,6 +13,7 @@ import android.content.IntentFilter;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.BatteryManager;
+import android.os.Build;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
@@ -82,9 +83,9 @@ public class GearworksView extends View implements SensorEventListener {
     private final int[] flipPrev = new int[4];
     private final long[] flipStart = new long[4];
     // ---- home UI (v0.4): triple-tap opens a cinematic icon ring ----
-    private boolean uiOpen = false, gridOpen = false;
+    private boolean uiOpen = false, hubOpen = false;
     private boolean editMode = false, pickMode = false;
-    private float editProg = 0f, gridProg = 0f;
+    private float editProg = 0f, hubProg = 0f;
     // hub telemetry (v0.8): real data only, refreshed ~1x/sec
     private int battPct = -1, ramPct = -1;
     private String upStr = "", wifiStr = "";
@@ -111,6 +112,29 @@ public class GearworksView extends View implements SensorEventListener {
     private final List<AppEntry> appEntries = new ArrayList<>();
     private boolean appsLoaded = false;
     private float gridScroll = 0f, gridTop, gridCellW, gridCellH;
+    private float gridLeft = 0f, gridViewH = 0f;
+    // Control Hub (v0.12): the all-apps pod opens a full control hub —
+    // a Main window (~70% of the screen) with a terminal window under
+    // it, plus slide-out drawers on edge tabs, left and right. The
+    // shell is built now; the spaces get populated over time.
+    private boolean drawerL = false, drawerR = false;
+    private float drawerProgL = 0f, drawerProgR = 0f;
+    private long hubOpenMs = 0;
+    private float hubMainX, hubMainY, hubMainW, hubMainH, hubTermY, hubTermH;
+    private static class DrawerApp { String label; Intent launch; }
+    private final java.util.List<DrawerApp> drawerApps = new ArrayList<>();
+    private static final String[][] SYS_LINKS = {
+        {"Settings Home", Settings.ACTION_SETTINGS},
+        {"Wi-Fi", Settings.ACTION_WIFI_SETTINGS},
+        {"Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS},
+        {"Display", Settings.ACTION_DISPLAY_SETTINGS},
+        {"Sound", Settings.ACTION_SOUND_SETTINGS},
+        {"Apps", Settings.ACTION_APPLICATION_SETTINGS},
+        {"Storage", Settings.ACTION_INTERNAL_STORAGE_SETTINGS},
+        {"Security", Settings.ACTION_SECURITY_SETTINGS},
+        {"Location", Settings.ACTION_LOCATION_SOURCE_SETTINGS},
+        {"About Phone", Settings.ACTION_DEVICE_INFO_SETTINGS},
+    };
     private int tapCount = 0;
     private long lastTapMs = 0;
     private float downX, downY, lastTouchY;
@@ -1102,26 +1126,30 @@ public class GearworksView extends View implements SensorEventListener {
         uiProg += (target - uiProg) * 0.16f;
         if (Math.abs(target - uiProg) < 0.002f) uiProg = target;
         if (uiProg <= 0.002f) {
-            if (!uiOpen) gridOpen = false;
+            if (!uiOpen) { hubOpen = false; drawerL = false; drawerR = false; }
             return;
         }
         buildSlots();
         float e = 1f - (float) Math.pow(1f - uiProg, 3); // easeOutCubic
-        gridProg += ((gridOpen ? 1f : 0f) - gridProg) * 0.20f;
-        if (Math.abs((gridOpen ? 1f : 0f) - gridProg) < 0.01f) gridProg = gridOpen ? 1f : 0f;
+        hubProg += ((hubOpen ? 1f : 0f) - hubProg) * 0.20f;
+        if (Math.abs((hubOpen ? 1f : 0f) - hubProg) < 0.01f) hubProg = hubOpen ? 1f : 0f;
+        drawerProgL += ((drawerL ? 1f : 0f) - drawerProgL) * 0.22f;
+        if (Math.abs((drawerL ? 1f : 0f) - drawerProgL) < 0.01f) drawerProgL = drawerL ? 1f : 0f;
+        drawerProgR += ((drawerR ? 1f : 0f) - drawerProgR) * 0.22f;
+        if (Math.abs((drawerR ? 1f : 0f) - drawerProgR) < 0.01f) drawerProgR = drawerR ? 1f : 0f;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (165 * e), 2, 6, 12));
         c.drawRect(0, 0, W, H, p);
-        if (gridProg > 0.02f) {
-            if (gridProg < 0.98f) drawRing(c, e * (1f - gridProg), t);
-            drawGrid(c, e * gridProg);
+        if (hubProg > 0.02f) {
+            if (hubProg < 0.98f) drawRing(c, e * (1f - hubProg), t);
+            drawControlHub(c, e * hubProg, t);
         } else {
             drawRing(c, e, t);
         }
     }
 
     private void drawRing(Canvas c, float e, double t) {
-        if (touchDown && !dragging && !gridOpen && !longPressFired && downTimeMs > 0
+        if (touchDown && !dragging && !hubOpen && !longPressFired && downTimeMs > 0
                 && SystemClock.uptimeMillis() - downTimeMs > 550) {
             longPressFired = true;
             editMode = true;
@@ -1884,56 +1912,276 @@ public class GearworksView extends View implements SensorEventListener {
         drawGear(c, hc, (float) Math.toDegrees(gearAngle(hubGearStart, hubDriver)));
     }
 
-    private void drawGrid(Canvas c, float e) {
-        loadApps();
-        gridTop = H * 0.075f;
-        gridCellW = W / 4f;
-        float iconSz = u * 0.145f;
-        gridCellH = iconSz + u * 0.085f;
-        // close pod, top right
-        float clX = W - u * 0.075f, clY = H * 0.042f, clR = u * 0.042f;
+    // ---------- Control Hub (v0.12) ----------
+    private void buildDrawerApps() {
+        drawerApps.clear();
+        try {
+            PackageManager pm = getContext().getPackageManager();
+            for (Slot s : slots) {
+                if (s.isApps || s.isAdd || s.launch == null) continue;
+                ResolveInfo ri = pm.resolveActivity(s.launch, 0);
+                if (ri == null) continue;
+                DrawerApp da = new DrawerApp();
+                da.label = String.valueOf(ri.loadLabel(pm));
+                da.launch = s.launch;
+                drawerApps.add(da);
+                if (drawerApps.size() >= 12) break;
+            }
+        } catch (Exception ignored) { }
+    }
+
+    /** One holographic panel: hard dark body, glowing edges, anime
+     *  corner brackets, a title strip with cycling status ticks. */
+    private void drawPanel(Canvas c, float x, float y, float w, float h, String title,
+                           int ar, int ag, int ab, float e, double t, boolean terminal) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (215 * e), 10, 17, 28));
-        c.drawCircle(clX, clY, clR, p);
-        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0024f));
-        pStroke.setColor(Color.argb((int) (180 * e), 0x9F, 0xD8, 0xFF));
-        c.drawCircle(clX, clY, clR, pStroke);
-        pStroke.setColor(Color.argb((int) (235 * e), 0xE8, 0xED, 0xF5));
-        float xx = clR * 0.42f;
-        c.drawLine(clX - xx, clY - xx, clX + xx, clY + xx, pStroke);
-        c.drawLine(clX - xx, clY + xx, clX + xx, clY - xx, pStroke);
-        // cells
+        p.setColor(Color.argb((int) (110 * e), 0, 0, 0));
+        c.drawRect(x + u * 0.009f, y + u * 0.011f, x + w + u * 0.009f, y + h + u * 0.011f, p);
+        p.setColor(Color.argb((int) (228 * e), 5, 9, 15));
+        c.drawRect(x, y, x + w, y + h, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0028f));
+        pStroke.setColor(Color.argb((int) (235 * e), ar, ag, ab));
+        c.drawRect(x, y, x + w, y + h, pStroke);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0012f));
+        pStroke.setColor(Color.argb((int) (55 * e), ar, ag, ab));
+        c.drawRect(x + u * 0.007f, y + u * 0.007f, x + w - u * 0.007f, y + h - u * 0.007f, pStroke);
+        // corner brackets
+        float bl = u * 0.034f;
+        pStroke.setStrokeWidth(Math.max(2.2f, u * 0.0042f));
+        pStroke.setColor(Color.argb((int) (245 * e), 0xE6, 0xFB, 0xFF));
+        float[][] cn = {{x, y, 1, 1}, {x + w, y, -1, 1}, {x, y + h, 1, -1}, {x + w, y + h, -1, -1}};
+        for (float[] k : cn) {
+            c.drawLine(k[0], k[1], k[0] + bl * k[2], k[1], pStroke);
+            c.drawLine(k[0], k[1], k[0], k[1] + bl * k[3], pStroke);
+        }
+        // title strip
+        float th = u * 0.052f;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (52 * e), ar, ag, ab));
+        c.drawRect(x + 2, y + 2, x + w - 2, y + th, p);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTextSize(u * 0.026f);
+        p.setColor(Color.argb((int) (238 * e), 0xD9, 0xF6, 0xFF));
+        c.drawText(title, x + u * 0.018f, y + th * 0.70f, p);
+        // status ticks cycling at the title's right end
+        int lit = (int) (t * 7) % 8;
+        for (int i = 0; i < 8; i++) {
+            float txp = x + w - u * 0.030f - (7 - i) * u * 0.021f;
+            p.setColor(Color.argb((int) ((i == lit ? 240 : 65) * e), ar, ag, ab));
+            c.drawRect(txp, y + th * 0.30f, txp + u * 0.012f, y + th * 0.70f, p);
+        }
+        if (terminal) {
+            // a scan dot travelling the left edge + a blinking eye
+            float sy = y + (float) ((t * 0.13) % 1.0) * h;
+            p.setColor(Color.argb((int) (230 * e), 0xA7, 0xF3, 0xD0));
+            c.drawCircle(x + u * 0.0035f, sy, u * 0.0045f, p);
+            float blink = (t % 1.0) < 0.62 ? 1f : 0.25f;
+            p.setColor(Color.argb((int) (235 * blink * e), 0xFF, 0x6B, 0x74));
+            c.drawCircle(x + w - u * 0.205f, y + th * 0.5f, u * 0.0055f, p);
+        }
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+    }
+
+    private void drawControlHub(Canvas c, float e, double t) {
+        loadApps();
+        refreshTelemetry();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (105 * e), 2, 4, 8));
+        c.drawRect(0, 0, W, H, p);
+        float mx = u * 0.055f, top = H * 0.045f, areaH = H * 0.905f;
+        float mainH = areaH * 0.695f, gap = H * 0.016f;
+        float termH = areaH - mainH - gap, termY = top + mainH + gap;
+        float dy = (1f - e) * u * 0.05f;
+        float mox = shiftX(3.1f), moy = shiftY(3.1f);
+        hubMainX = mx + mox; hubMainY = top + moy + dy; hubMainW = W - 2 * mx; hubMainH = mainH;
+        hubTermY = termY + shiftY(2.5f) + dy; hubTermH = termH;
+        // ---- Main window: the all-apps grid ----
+        drawPanel(c, hubMainX, hubMainY, hubMainW, hubMainH,
+            pickMode ? "PICK // ADD TO SPHERE" : "MAIN // CONTROL HUB", 0x22, 0xD3, 0xEE, e, t, false);
+        float innerX = hubMainX + u * 0.022f, innerY = hubMainY + u * 0.052f + u * 0.014f;
+        float innerW = hubMainW - u * 0.044f, innerH = hubMainH - u * 0.052f - u * 0.030f;
+        gridLeft = innerX; gridTop = innerY; gridViewH = innerH;
+        gridCellW = innerW / 4f;
+        float iconSz = u * 0.118f;
+        gridCellH = iconSz + u * 0.072f;
         c.save();
-        c.clipRect(0, gridTop, W, H * 0.985f);
+        c.clipRect(innerX, innerY, innerX + innerW, innerY + innerH);
         Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
         bp.setAlpha((int) (255 * e));
-        p.setTypeface(android.graphics.Typeface.DEFAULT);
         p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(u * 0.027f);
+        p.setTextSize(u * 0.025f);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0012f));
         for (int i = 0; i < appEntries.size(); i++) {
             AppEntry en = appEntries.get(i);
             int col = i % 4, row = i / 4;
-            float cxp = (col + 0.5f) * gridCellW;
-            float cyp = gridTop + row * gridCellH - gridScroll;
-            if (cyp + gridCellH < gridTop || cyp > H) continue;
-            RectF dst = new RectF(cxp - iconSz / 2f, cyp, cxp + iconSz / 2f, cyp + iconSz);
+            float cxp = innerX + (col + 0.5f) * gridCellW;
+            float cyp = innerY + row * gridCellH - gridScroll;
+            if (cyp + gridCellH < innerY || cyp > innerY + innerH) continue;
+            pStroke.setColor(Color.argb((int) (34 * e), 0x9F, 0xD8, 0xFF));
+            c.drawRect(cxp - gridCellW * 0.44f, cyp + u * 0.004f, cxp + gridCellW * 0.44f, cyp + gridCellH - u * 0.004f, pStroke);
+            RectF dst = new RectF(cxp - iconSz / 2f, cyp + u * 0.008f, cxp + iconSz / 2f, cyp + u * 0.008f + iconSz);
             c.drawBitmap(en.bmp, null, dst, bp);
             String lab = en.label.length() > 12 ? en.label.substring(0, 11) + "…" : en.label;
+            p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (225 * e), 0xE8, 0xF2, 0xFF));
-            c.drawText(lab, cxp, cyp + iconSz + u * 0.048f, p);
+            c.drawText(lab, cxp, cyp + u * 0.008f + iconSz + u * 0.042f, p);
         }
         c.restore();
         p.setTextAlign(Paint.Align.LEFT);
+        // ---- Terminal window: a live system readout ----
+        float tox = shiftX(2.5f);
+        drawPanel(c, mx + tox, hubTermY, hubMainW, hubTermH, "TERMINAL // LIVE", 0x2D, 0xD4, 0xBF, e, t, true);
+        String model = Build.MODEL != null ? Build.MODEL : "ANDROID";
+        if (model.length() > 20) model = model.substring(0, 19) + "…";
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        String[] lines = {
+            "> GEARWORKS CONTROL HUB — ONLINE",
+            "> DEVICE " + model + " · ANDROID " + Build.VERSION.RELEASE,
+            "> BAT " + (battPct >= 0 ? battPct + "%" : "--") + " · RAM " + (ramPct >= 0 ? ramPct + "%" : "--")
+                + (wifiStr != null && !wifiStr.isEmpty() ? " · " + wifiStr : ""),
+            "> " + upStr + " · SPHERE " + slots.size() + " PODS · TRAIN SYNC OK",
+            "> LOCAL " + String.format("%02d:%02d:%02d", cal.get(java.util.Calendar.HOUR_OF_DAY),
+                cal.get(java.util.Calendar.MINUTE), cal.get(java.util.Calendar.SECOND)),
+            "> AWAITING INPUT" + ((t % 1.0) < 0.55 ? "_" : ""),
+        };
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextSize(u * 0.0255f);
+        p.setTextAlign(Paint.Align.LEFT);
+        long el = hubOpenMs > 0 ? SystemClock.uptimeMillis() - hubOpenMs : 99999;
+        float ly = hubTermY + u * 0.052f + u * 0.040f;
+        for (int i = 0; i < lines.length; i++) {
+            float la = clamp((el - i * 240L) / 300f, 0f, 1f);
+            if (la <= 0.01f) continue;
+            p.setStyle(Paint.Style.FILL);
+            if (i == 0) p.setColor(Color.argb((int) (240 * e * la), 0xE6, 0xFB, 0xFF));
+            else p.setColor(Color.argb((int) (215 * e * la), 0xA7, 0xF3, 0xD0));
+            c.drawText(lines[i], mx + tox + u * 0.020f, ly + i * u * 0.041f, p);
+        }
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        drawHubDrawers(c, e, t);
+    }
+
+    private void drawHubDrawers(Canvas c, float e, double t) {
+        float dw = W * 0.64f, dTop = H * 0.045f, dH = H * 0.91f;
+        float maxP = Math.max(drawerProgL, drawerProgR);
+        if (maxP > 0.02f) {
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (110 * maxP * e), 0, 0, 0));
+            c.drawRect(0, 0, W, H, p);
+        }
+        float rowH = u * 0.104f, titleH = u * 0.052f;
+        // left drawer: system links
+        if (drawerProgL > 0.02f) {
+            float dx = -dw * (1f - drawerProgL);
+            drawPanel(c, dx, dTop, dw, dH, "SYSTEM // LINKS", 0x22, 0xD3, 0xEE, e, t, false);
+            p.setTextAlign(Paint.Align.LEFT);
+            for (int i = 0; i < SYS_LINKS.length; i++) {
+                float ra = clamp(drawerProgL * 1.7f - i * 0.07f, 0f, 1f);
+                if (ra <= 0.01f) continue;
+                float ry = dTop + titleH + u * 0.020f + i * rowH;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (200 * e * ra), 0x22, 0xD3, 0xEE));
+                c.drawRect(dx + u * 0.018f, ry + u * 0.012f, dx + u * 0.026f, ry + rowH * 0.62f, p);
+                p.setTextSize(u * 0.030f);
+                p.setColor(Color.argb((int) (232 * e * ra), 0xE8, 0xF2, 0xFF));
+                c.drawText(SYS_LINKS[i][0], dx + u * 0.045f, ry + rowH * 0.52f, p);
+                p.setTextSize(u * 0.034f);
+                p.setColor(Color.argb((int) (170 * e * ra), 0x9F, 0xD8, 0xFF));
+                p.setTextAlign(Paint.Align.RIGHT);
+                c.drawText(">", dx + dw - u * 0.022f, ry + rowH * 0.54f, p);
+                p.setTextAlign(Paint.Align.LEFT);
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1f, u * 0.0011f));
+                pStroke.setColor(Color.argb((int) (45 * e * ra), 0x9F, 0xD8, 0xFF));
+                c.drawLine(dx + u * 0.018f, ry + rowH * 0.82f, dx + dw - u * 0.018f, ry + rowH * 0.82f, pStroke);
+            }
+        }
+        // right drawer: quick launch (the sphere's own apps)
+        if (drawerProgR > 0.02f) {
+            float dx = W - dw * drawerProgR;
+            drawPanel(c, dx, dTop, dw, dH, "QUICK // LAUNCH", 0xB3, 0x88, 0xFF, e, t, false);
+            p.setTextAlign(Paint.Align.LEFT);
+            for (int i = 0; i < drawerApps.size(); i++) {
+                float ra = clamp(drawerProgR * 1.7f - i * 0.07f, 0f, 1f);
+                if (ra <= 0.01f) continue;
+                float ry = dTop + titleH + u * 0.020f + i * rowH;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (200 * e * ra), 0xB3, 0x88, 0xFF));
+                c.drawRect(dx + dw - u * 0.026f, ry + u * 0.012f, dx + dw - u * 0.018f, ry + rowH * 0.62f, p);
+                p.setTextSize(u * 0.030f);
+                p.setColor(Color.argb((int) (232 * e * ra), 0xE8, 0xF2, 0xFF));
+                String lab = drawerApps.get(i).label;
+                if (lab.length() > 18) lab = lab.substring(0, 17) + "…";
+                c.drawText(lab, dx + u * 0.045f, ry + rowH * 0.52f, p);
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1f, u * 0.0011f));
+                pStroke.setColor(Color.argb((int) (45 * e * ra), 0xB3, 0x88, 0xFF));
+                c.drawLine(dx + u * 0.018f, ry + rowH * 0.82f, dx + dw - u * 0.018f, ry + rowH * 0.82f, pStroke);
+            }
+        }
+        // edge tabs (they ride the drawers' outer edges)
+        if (!pickMode) {
+            float tabW = u * 0.042f, tabH = u * 0.20f;
+            float tabCY = hubMainY + hubMainH * 0.5f;
+            float pulse = 0.72f + 0.28f * (float) Math.sin(t * 3.2);
+            // left tab
+            float lx = drawerProgL * dw;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (225 * e), 5, 9, 15));
+            c.drawRect(lx, tabCY - tabH / 2, lx + tabW, tabCY + tabH / 2, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0026f));
+            pStroke.setColor(Color.argb((int) (235 * pulse * e), 0x22, 0xD3, 0xEE));
+            c.drawLine(lx + tabW, tabCY - tabH / 2, lx + tabW, tabCY + tabH / 2, pStroke);
+            c.drawLine(lx + tabW, tabCY - tabH / 2, lx, tabCY - tabH / 2, pStroke);
+            c.drawLine(lx + tabW, tabCY + tabH / 2, lx, tabCY + tabH / 2, pStroke);
+            c.save();
+            c.translate(lx + tabW * 0.62f, tabCY);
+            c.rotate(-90);
+            p.setTypeface(android.graphics.Typeface.MONOSPACE);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(u * 0.023f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (235 * e), 0xD9, 0xF6, 0xFF));
+            c.drawText("SYS", 0, u * 0.008f, p);
+            c.restore();
+            // right tab
+            float rx2 = W - drawerProgR * dw - tabW;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (225 * e), 5, 9, 15));
+            c.drawRect(rx2, tabCY - tabH / 2, rx2 + tabW, tabCY + tabH / 2, p);
+            pStroke.setColor(Color.argb((int) (235 * pulse * e), 0xB3, 0x88, 0xFF));
+            c.drawLine(rx2, tabCY - tabH / 2, rx2, tabCY + tabH / 2, pStroke);
+            c.drawLine(rx2, tabCY - tabH / 2, rx2 + tabW, tabCY - tabH / 2, pStroke);
+            c.drawLine(rx2, tabCY + tabH / 2, rx2 + tabW, tabCY + tabH / 2, pStroke);
+            c.save();
+            c.translate(rx2 + tabW * 0.38f, tabCY);
+            c.rotate(90);
+            p.setTypeface(android.graphics.Typeface.MONOSPACE);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(u * 0.023f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (235 * e), 0xE9, 0xE2, 0xFF));
+            c.drawText("APPS", 0, u * 0.008f, p);
+            c.restore();
+            p.setTypeface(android.graphics.Typeface.DEFAULT);
+            p.setTextAlign(Paint.Align.LEFT);
+        }
     }
 
     private float maxGridScroll() {
         int rows = (appEntries.size() + 3) / 4;
-        return Math.max(0f, rows * gridCellH - (H * 0.985f - gridTop));
+        float vh = gridViewH > 0 ? gridViewH : H * 0.5f;
+        return Math.max(0f, rows * gridCellH - vh);
     }
 
     public boolean closeUiIfOpen() {
+        if (drawerL || drawerR) { drawerL = false; drawerR = false; return true; }
         if (editMode) { editMode = false; return true; }
-        if (gridOpen) { gridOpen = false; pickMode = false; return true; }
+        if (hubOpen) { hubOpen = false; pickMode = false; return true; }
         if (uiOpen) { uiOpen = false; return true; }
         return false;
     }
@@ -1944,7 +2192,9 @@ public class GearworksView extends View implements SensorEventListener {
             li.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
             getContext().startActivity(li);
             uiOpen = false;
-            gridOpen = false;
+            hubOpen = false;
+            drawerL = false;
+            drawerR = false;
             editMode = false;
             pickMode = false;
         } catch (Exception ignored) { }
@@ -1960,7 +2210,7 @@ public class GearworksView extends View implements SensorEventListener {
                 longPressFired = false;
                 return true;
             case MotionEvent.ACTION_MOVE:
-                if (gridOpen && uiProg > 0.5f) {
+                if (hubOpen && uiProg > 0.5f && drawerProgL < 0.3f && drawerProgR < 0.3f) {
                     float dy = y - lastTouchY;
                     if (Math.abs(y - downY) > u * 0.02f) dragging = true;
                     if (dragging) gridScroll = clamp(gridScroll - dy, 0f, maxGridScroll());
@@ -1990,13 +2240,48 @@ public class GearworksView extends View implements SensorEventListener {
                 long now = SystemClock.uptimeMillis();
                 if (dist < u * 0.03f && !dragging) {
                     if (uiOpen && uiProg > 0.5f) {
-                        if (gridOpen) {
-                            float clX = W - u * 0.075f, clY = H * 0.042f;
-                            if (Math.hypot(x - clX, y - clY) < u * 0.06f) { gridOpen = false; pickMode = false; return true; }
-                            int col = (int) (x / gridCellW);
+                        if (hubOpen) {
+                            float dw = W * 0.64f;
+                            float rowH = u * 0.104f;
+                            float rTop = H * 0.045f + u * 0.052f + u * 0.020f;
+                            // a drawer is out: rows act, anything else closes it
+                            if (drawerProgL > 0.5f) {
+                                if (x <= dw) {
+                                    int ri = (int) ((y - rTop) / rowH);
+                                    if (y > rTop && ri >= 0 && ri < SYS_LINKS.length) {
+                                        drawerL = false;
+                                        launch(new Intent(SYS_LINKS[ri][1]));
+                                        return true;
+                                    }
+                                }
+                                drawerL = false;
+                                return true;
+                            }
+                            if (drawerProgR > 0.5f) {
+                                if (x >= W - dw) {
+                                    int ri = (int) ((y - rTop) / rowH);
+                                    if (y > rTop && ri >= 0 && ri < drawerApps.size()) {
+                                        Intent li = drawerApps.get(ri).launch;
+                                        drawerR = false;
+                                        launch(li);
+                                        return true;
+                                    }
+                                }
+                                drawerR = false;
+                                return true;
+                            }
+                            // edge tabs open the drawers
+                            float tabW = u * 0.042f, tabH = u * 0.20f;
+                            float tabCY = hubMainY + hubMainH * 0.5f;
+                            if (!pickMode && x < tabW + u * 0.025f && Math.abs(y - tabCY) < tabH * 0.75f) { drawerL = true; return true; }
+                            if (!pickMode && x > W - tabW - u * 0.025f && Math.abs(y - tabCY) < tabH * 0.75f) { drawerR = true; return true; }
+                            // close X in the Main title strip
+                            if (Math.hypot(x - (hubMainX + hubMainW - u * 0.035f), y - (hubMainY + u * 0.026f)) < u * 0.055f) { hubOpen = false; pickMode = false; return true; }
+                            // grid cells
+                            int col = (int) ((x - gridLeft) / gridCellW);
                             int row = (int) ((y - gridTop + gridScroll) / gridCellH);
                             int idx = row * 4 + col;
-                            if (y > gridTop && idx >= 0 && idx < appEntries.size()) {
+                            if (x > gridLeft && y > gridTop && col >= 0 && col < 4 && idx >= 0 && idx < appEntries.size()) {
                                 AppEntry en = appEntries.get(idx);
                                 if (pickMode) {
                                     String key = "pkg:" + en.pkg;
@@ -2009,17 +2294,19 @@ public class GearworksView extends View implements SensorEventListener {
                                         persistSlots();
                                     }
                                     pickMode = false;
-                                    gridOpen = false;
+                                    hubOpen = false;
                                 } else {
                                     launch(en.launch);
                                 }
                                 return true;
                             }
+                            return true; // the hub swallows other taps
                         } else if (editMode) {
                             if (addSlot.front && Math.hypot(x - addSlot.x, y - addSlot.y) < Math.max(addSlot.hitR, u * 0.045f)) {
                                 if (slots.size() < 28) {
                                     pickMode = true;
-                                    gridOpen = true;
+                                    hubOpen = true;
+                                    hubOpenMs = SystemClock.uptimeMillis();
                                     gridScroll = 0f;
                                     loadApps();
                                 }
@@ -2045,7 +2332,7 @@ public class GearworksView extends View implements SensorEventListener {
                         } else {
                             for (Slot s : slots) {
                                 if (s.front && Math.hypot(x - s.x, y - s.y) < Math.max(s.hitR, u * 0.045f)) {
-                                    if (s.isApps) { gridOpen = true; gridScroll = 0f; loadApps(); }
+                                    if (s.isApps) { hubOpen = true; hubOpenMs = SystemClock.uptimeMillis(); gridScroll = 0f; loadApps(); buildDrawerApps(); }
                                     else if (s.launch != null) launch(s.launch);
                                     return true;
                                 }
@@ -2062,7 +2349,7 @@ public class GearworksView extends View implements SensorEventListener {
                     if (tapCount >= 3) {
                         tapCount = 0;
                         uiOpen = !uiOpen;
-                        if (!uiOpen) { gridOpen = false; editMode = false; pickMode = false; }
+                        if (!uiOpen) { hubOpen = false; drawerL = false; drawerR = false; editMode = false; pickMode = false; }
                         if (uiOpen) buildSlots();
                     }
                 }
