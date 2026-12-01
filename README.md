@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.15 — the orrery
+
+Jeff: the day/night indicator becomes a little orrery. An
+ornate spiked sun and a cratered crescent moon ride opposite
+ends of a thin gold-lined rod over a jeweled pivot, turning
+once a day (sun up at noon, moon up at midnight), with a
+three-gear drive train at its base. It moves from the
+battery to the bottom, between the seconds subdial and the
+balance wheel.
+
 ## v0.14.1 — centred + readable
 
 Jeff: the hub still looked stuck centre, and the seconds

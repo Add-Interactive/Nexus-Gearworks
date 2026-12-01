@@ -342,7 +342,7 @@ public class GearworksView extends View implements SensorEventListener {
         colonW = 0.045f * w; pmW = 0.075f * w;
         clkCx = 0.50f * w; clkTop = 0.062f * h + getResources().getDisplayMetrics().density * 50f; // Jeff v0.3.1: 50dp closer to the gears
         // day/night disc mounted on the battery, left-center
-        dnCx = 0.175f * w; dnCy = 0.42f * h; dnR = 0.088f * u;
+        dnCx = 0.405f * w; dnCy = 0.855f * h; dnR = 0.080f * u; // v0.15: between subdial + balance
         Random sr = new Random(23);
         for (int i = 0; i < stars.length; i++) {
             double a = sr.nextFloat() * Math.PI; // night half = lower half in local disc coords
@@ -881,75 +881,167 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
-    // ---------------- day/night phase (v0.3) ----------------
+    // ---------------- day/night orrery (v0.15) ----------------
+    // Jeff: detailed sun + crescent moon, each held up on a thin rod,
+    // moved down between the seconds subdial and the balance wheel,
+    // with its own little gear train driving it.
     private void drawDayNight(Canvas c) {
         Calendar cal = Calendar.getInstance();
         double hours = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0
             + cal.get(Calendar.SECOND) / 3600.0;
-        float rot = (float) (15.0 * (hours - 12.0)); // sun on top at noon, moon at midnight
+        double t = SystemClock.uptimeMillis() / 1000.0;
         float x = dnCx + shiftX(0.85f), y = dnCy + shiftY(0.85f);
-        float R = dnR;
-        // brass rim
+        float R = dnR; // orbit radius
+        // orbit track: a hairline gold ring the bodies travel on
         pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(u * 0.013f);
-        pStroke.setColor(0xFF6E5210);
-        c.drawCircle(x + u * 0.004f, y + u * 0.006f, R, pStroke);
-        pStroke.setColor(0xFFC9A227);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
+        pStroke.setColor(0x59C9A227);
         c.drawCircle(x, y, R, pStroke);
-        // the rotating 24h disc, clipped to the aperture
-        c.save();
-        Path clip = new Path();
-        clip.addCircle(x, y, R * 0.90f, Path.Direction.CW);
-        c.clipPath(clip);
-        c.translate(x, y);
-        c.rotate(rot);
-        // night half (lower, local) then day half (upper, local)
+        // the drive train at the base: three meshing mini gears,
+        // turning with the movement (1 rev/min on the driver)
+        float gy = y + R * 1.18f;
+        double a1 = t * 6.0; // degrees
+        drawMiniGear(c, x - u * 0.052f, gy, u * 0.027f, 14, Math.toRadians(a1), 0xFFC9A227, 0xFF6E5210);
+        drawMiniGear(c, x, gy + u * 0.006f, u * 0.020f, 10, Math.toRadians(-a1 * 1.4 + 9), 0xFFB9C2D9, 0xFF5A6478);
+        drawMiniGear(c, x + u * 0.052f, gy, u * 0.027f, 14, Math.toRadians(a1 * 1.0 + 4), 0xFFCE7F47, 0xFF7A3E1E);
+        // mast: a thin rod from the gear cluster up to the pivot
+        pStroke.setStrokeWidth(u * 0.006f);
+        pStroke.setColor(0xFF2A2E37);
+        c.drawLine(x, gy - u * 0.010f, x, y, pStroke);
+        pStroke.setStrokeWidth(u * 0.0022f);
+        pStroke.setColor(0xFFC9A227);
+        c.drawLine(x, gy - u * 0.010f, x, y, pStroke);
+        // arm geometry: sun one end, moon the other, 24h rotation
+        double th = Math.toRadians((hours - 12.0) * 15.0);
+        float sx = x + (float) Math.sin(th) * R, sy = y - (float) Math.cos(th) * R;
+        float mx = x - (float) Math.sin(th) * R, my = y + (float) Math.cos(th) * R;
+        // the thin rods holding the bodies up
+        pStroke.setStrokeWidth(u * 0.0075f);
+        pStroke.setColor(0xFF23262E);
+        c.drawLine(x, y, sx, sy, pStroke);
+        c.drawLine(x, y, mx, my, pStroke);
+        pStroke.setStrokeWidth(u * 0.0026f);
+        pStroke.setColor(0xFFE3B341);
+        c.drawLine(x, y, sx, sy, pStroke);
+        c.drawLine(x, y, mx, my, pStroke);
+        drawSun(c, sx, sy, u * 0.030f);
+        drawMoon(c, mx, my, u * 0.027f);
+        // pivot: gold collar + ruby jewel
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFF0B1026);
-        c.drawArc(-R, -R, R, R, 0, 180, true, p);
-        Shader sky = new LinearGradient(0, -R, 0, R * 0.2f,
-            new int[]{0xFF8FD0E8, 0xFFF7D774, 0xFFF2A65A}, new float[]{0f, 0.72f, 1f}, Shader.TileMode.CLAMP);
-        p.setShader(sky);
-        c.drawArc(-R, -R, R, R, 180, 180, true, p);
-        p.setShader(null);
-        // stars on the night half
-        p.setColor(0xFFFFFFFF);
-        for (float[] s : stars) {
-            p.setAlpha((int) (200 * s[2]));
-            c.drawCircle(s[0] * R * 0.90f, s[1] * R * 0.90f, Math.max(1.3f, R * 0.020f * s[2]), p);
-        }
-        p.setAlpha(255);
-        // sun (upper, local)
-        p.setColor(0x55FFC94D);
-        c.drawCircle(0, -R * 0.55f, R * 0.26f, p);
-        pStroke.setStrokeWidth(Math.max(1.6f, R * 0.035f));
-        pStroke.setColor(0xFFFFC94D);
-        for (int i = 0; i < 8; i++) {
-            double a = i * Math.PI / 4;
-            c.drawLine((float) Math.cos(a) * R * 0.24f, -R * 0.55f + (float) Math.sin(a) * R * 0.24f,
-                       (float) Math.cos(a) * R * 0.32f, -R * 0.55f + (float) Math.sin(a) * R * 0.32f, pStroke);
-        }
+        p.setColor(0xFFC9A227);
+        c.drawCircle(x, y, u * 0.011f, p);
+        p.setColor(0xFF8E1F2F);
+        c.drawCircle(x, y, u * 0.0062f, p);
+        p.setColor(0xFFFF8FA3);
+        c.drawCircle(x - u * 0.0022f, y - u * 0.0022f, u * 0.0022f, p);
+    }
+
+    /** Ornate sun: alternating long/short spikes, gradient face,
+     *  engraved rings and a beaded detail circle. */
+    private void drawSun(Canvas c, float x, float y, float r) {
         p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFFFD968);
-        c.drawCircle(0, -R * 0.55f, R * 0.155f, p);
-        p.setColor(0xFFFFF3C4);
-        c.drawCircle(0, -R * 0.55f, R * 0.105f, p);
-        // moon (lower, local): crescent
-        p.setColor(0xFFF2EAD8);
-        c.drawCircle(0, R * 0.55f, R * 0.135f, p);
-        p.setColor(0xFF0B1026);
-        c.drawCircle(R * 0.055f, R * 0.55f - R * 0.035f, R * 0.115f, p);
-        c.restore();
-        // aperture shading: inner shadow + a glassy top-left glint
+        p.setColor(Color.argb(60, 0xFF, 0xC4, 0x4D));
+        c.drawCircle(x, y, r * 2.0f, p);
+        // spikes
+        Path spikes = new Path();
+        for (int i = 0; i < 16; i++) {
+            double a = i * Math.PI / 8.0;
+            double tip = (i % 2 == 0) ? r * 1.62 : r * 1.34;
+            double aL = a - 0.10, aR = a + 0.10;
+            spikes.moveTo(x + (float) Math.cos(aL) * r * 0.92f, y + (float) Math.sin(aL) * r * 0.92f);
+            spikes.lineTo(x + (float) Math.cos(a) * (float) tip, y + (float) Math.sin(a) * (float) tip);
+            spikes.lineTo(x + (float) Math.cos(aR) * r * 0.92f, y + (float) Math.sin(aR) * r * 0.92f);
+            spikes.close();
+        }
+        p.setColor(0xFFF0A832);
+        c.drawPath(spikes, p);
         pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(u * 0.007f);
-        pStroke.setColor(0x59000000);
-        c.drawCircle(x, y, R * 0.90f, pStroke);
-        pStroke.setStrokeWidth(u * 0.010f);
-        pStroke.setColor(0x2EFFFFFF);
-        c.drawArc(x - R * 0.90f, y - R * 0.90f, x + R * 0.90f, y + R * 0.90f, 190, 70, false, pStroke);
-        drawScrewAt(c, x - R * 0.72f, y - R * 0.72f, R * 0.085f, 40f);
-        drawScrewAt(c, x + R * 0.72f, y + R * 0.72f, R * 0.085f, 120f);
+        pStroke.setStrokeWidth(Math.max(1f, r * 0.06f));
+        pStroke.setColor(0xFFB96F14);
+        c.drawPath(spikes, pStroke);
+        // face
+        Shader face = new android.graphics.RadialGradient(x - r * 0.3f, y - r * 0.3f, r * 1.25f,
+            new int[]{0xFFFFF6BC, 0xFFFFD968, 0xFFF7A92B}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(face);
+        c.drawCircle(x, y, r, p);
+        p.setShader(null);
+        pStroke.setColor(0xFFB96F14);
+        pStroke.setStrokeWidth(Math.max(1.2f, r * 0.09f));
+        c.drawCircle(x, y, r * 0.97f, pStroke);
+        pStroke.setStrokeWidth(Math.max(1f, r * 0.05f));
+        pStroke.setColor(0xCCB96F14);
+        c.drawCircle(x, y, r * 0.68f, pStroke);
+        // beaded detail ring
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFB96F14);
+        for (int i = 0; i < 12; i++) {
+            double a = i * Math.PI / 6.0;
+            c.drawCircle(x + (float) Math.cos(a) * r * 0.82f, y + (float) Math.sin(a) * r * 0.82f, r * 0.055f, p);
+        }
+        p.setColor(0xFFFFF6BC);
+        c.drawCircle(x - r * 0.25f, y - r * 0.28f, r * 0.30f, p);
+    }
+
+    /** Crescent moon with craters: earthshine disc, crescent carved
+     *  by an offset shadow circle, craters clipped to the crescent. */
+    private void drawMoon(Canvas c, float x, float y, float r) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(26, 0xC9, 0xD4, 0xF2));
+        c.drawCircle(x, y, r, p); // earthshine: the dark limb, barely there
+        Path cres = new Path();
+        cres.setFillType(Path.FillType.EVEN_ODD);
+        cres.addCircle(x, y, r, Path.Direction.CW);
+        cres.addCircle(x + r * 0.52f, y - r * 0.30f, r * 0.86f, Path.Direction.CW);
+        Shader face = new LinearGradient(x - r, y - r, x + r * 0.4f, y + r,
+            new int[]{0xFFF7F9FF, 0xFFD9DEEB, 0xFFA9B3C9}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(face);
+        c.drawPath(cres, p);
+        p.setShader(null);
+        // craters, clipped to the crescent
+        c.save();
+        c.clipPath(cres);
+        float[][] craters = {{-0.38f, -0.30f, 0.20f}, {-0.52f, 0.18f, 0.15f}, {-0.18f, 0.38f, 0.12f}, {-0.30f, -0.62f, 0.10f}};
+        for (float[] cr : craters) {
+            float cxp = x + cr[0] * r, cyp = y + cr[1] * r, crr = cr[2] * r;
+            p.setColor(0xFF8E99B0);
+            c.drawCircle(cxp, cyp, crr, p);
+            p.setColor(0xFFC6CEDF);
+            c.drawCircle(cxp - crr * 0.18f, cyp - crr * 0.18f, crr * 0.78f, p);
+            p.setColor(0xFFA9B3C9);
+            c.drawCircle(cxp, cyp, crr * 0.55f, p);
+        }
+        c.restore();
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, r * 0.06f));
+        pStroke.setColor(0x8CA9B3C9);
+        c.drawCircle(x, y, r * 0.99f, pStroke);
+    }
+
+    /** A small toothed gear for the orrery drive train. */
+    private void drawMiniGear(Canvas c, float x, float y, float r, int teeth, double ang, int body, int dark) {
+        c.save();
+        c.translate(x, y);
+        c.rotate((float) Math.toDegrees(ang));
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(body);
+        float toothW = (float) (Math.PI * r / teeth) * 0.9f;
+        for (int i = 0; i < teeth; i++) {
+            c.save();
+            c.rotate(i * 360f / teeth);
+            c.drawRect(-toothW / 2f, -r * 1.22f, toothW / 2f, -r * 0.88f, p);
+            c.restore();
+        }
+        c.drawCircle(0, 0, r * 0.95f, p);
+        p.setColor(dark);
+        for (int i = 0; i < 4; i++) {
+            double a = i * Math.PI / 2 + 0.4;
+            c.drawCircle((float) Math.cos(a) * r * 0.52f, (float) Math.sin(a) * r * 0.52f, r * 0.20f, p);
+        }
+        p.setColor(body);
+        c.drawCircle(0, 0, r * 0.30f, p);
+        p.setColor(0xFF2A1408);
+        c.drawCircle(0, 0, r * 0.12f, p);
+        c.restore();
     }
 
     private void drawSweep(Canvas c, double t) {
