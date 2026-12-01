@@ -18,7 +18,9 @@ import android.hardware.SensorManager;
 import android.os.SystemClock;
 import android.view.View;
 import java.util.ArrayList;
+import java.util.Calendar;
 import java.util.List;
+import java.util.Random;
 
 /** v0.2 — DEPTH. The movement now sits IN a photograph: a photoreal
  *  phone interior (PCB, battery, copper pipes, shielding) with a big
@@ -62,6 +64,14 @@ public class GearworksView extends View implements SensorEventListener {
     private final Paint pStroke = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SensorManager sm;
     private float rawTx, rawTy, tiltX, tiltY;
+    // flip clock (v0.3): four split-flap digit panels, real time
+    private float clkCx, clkTop, cardW, cardH, cardGap, colonW, pmW;
+    private final int[] flipCur = {-1, -1, -1, -1};
+    private final int[] flipPrev = new int[4];
+    private final long[] flipStart = new long[4];
+    // day/night phase disc (v0.3): 24h disc, sun + moon, real time
+    private float dnCx, dnCy, dnR;
+    private final float[][] stars = new float[26][3];
 
     public GearworksView(Context ctx) {
         super(ctx);
@@ -168,7 +178,21 @@ public class GearworksView extends View implements SensorEventListener {
         addGear(0, 0, 20, 0, 140, 1, 0, 0.65f);                   // 4 lower, copper
         addGear(0, 0, 12, 4, 75, 2, 0, 0.75f);                    // 5 pinion, steel
         balCx = 0.66f * w; balCy = 0.83f * h; balR = 0.15f * u;
-        secCx = 0.40f * w; secCy = 0.085f * h;
+        secCx = 0.16f * w; secCy = 0.885f * h;
+        // flip clock geometry: a wide plate above the gears, not at the very top
+        cardW = 0.185f * w; cardH = cardW * 1.30f; cardGap = 0.016f * w;
+        colonW = 0.045f * w; pmW = 0.075f * w;
+        clkCx = 0.50f * w; clkTop = 0.062f * h;
+        // day/night disc mounted on the battery, left-center
+        dnCx = 0.175f * w; dnCy = 0.42f * h; dnR = 0.088f * u;
+        Random sr = new Random(23);
+        for (int i = 0; i < stars.length; i++) {
+            double a = sr.nextFloat() * Math.PI; // night half = lower half in local disc coords
+            double rr = (0.15 + sr.nextFloat() * 0.68);
+            stars[i][0] = (float) Math.cos(a) * (float) rr;
+            stars[i][1] = (float) Math.sin(a) * (float) rr;
+            stars[i][2] = 0.4f + sr.nextFloat() * 0.6f;
+        }
         springSpiral = new Path();
         for (int i = 0; i <= 220; i++) {
             double t = i / 220.0, ang = t * Math.PI * 7.5, r = balR * 0.62 * t;
@@ -215,6 +239,9 @@ public class GearworksView extends View implements SensorEventListener {
             drawGear(c, gears.get(i), (float) Math.toDegrees(gearAngle(i, driver)));
         }
         drawBarrelBridge(c);
+        drawContactShadow(c, dnCx, dnCy, dnR * 1.1f, null);
+        drawDayNight(c);
+        drawFlipClock(c);
         drawSeconds(c, t);
         drawBalance(c, t);
         drawSweep(c, t);
@@ -505,6 +532,207 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawCircle(x, y, u * 0.015f, p);
         p.setColor(0xD9FFFFFF);
         c.drawCircle(x - u * 0.005f, y - u * 0.005f, u * 0.004f, p);
+    }
+
+    // ---------------- flip clock (v0.3) ----------------
+    private void drawFlipClock(Canvas c) {
+        Calendar cal = Calendar.getInstance();
+        int hour24 = cal.get(Calendar.HOUR_OF_DAY);
+        int min = cal.get(Calendar.MINUTE);
+        int h12 = hour24 % 12;
+        if (h12 == 0) h12 = 12;
+        int[] digs = {h12 / 10, h12 % 10, min / 10, min % 10};
+        long nowMs = SystemClock.uptimeMillis();
+        for (int i = 0; i < 4; i++) {
+            if (flipCur[i] != digs[i]) {
+                if (flipCur[i] < 0) {
+                    flipCur[i] = digs[i]; flipPrev[i] = digs[i];
+                } else {
+                    flipPrev[i] = flipCur[i]; flipCur[i] = digs[i]; flipStart[i] = nowMs;
+                }
+            }
+        }
+        float totalW = 4 * cardW + 3 * cardGap + colonW + cardGap + pmW;
+        float x0 = clkCx - totalW / 2f + shiftX(0.80f);
+        float y0 = clkTop + shiftY(0.80f);
+        float cy = y0 + cardH / 2f;
+        // backplate: blackened steel, brass edge, corner screws
+        float pad = cardGap * 1.1f;
+        p.setStyle(Paint.Style.FILL); p.setColor(0x8C000000);
+        c.drawRoundRect(x0 - pad, y0 - pad + u * 0.010f, x0 + totalW + pad, y0 + cardH + pad + u * 0.010f, u * 0.018f, u * 0.018f, p);
+        Shader bp = new LinearGradient(0, y0 - pad, 0, y0 + cardH + pad,
+            new int[]{0xFF2A2E37, 0xFF191C22, 0xFF101216}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(bp);
+        c.drawRoundRect(x0 - pad, y0 - pad, x0 + totalW + pad, y0 + cardH + pad, u * 0.018f, u * 0.018f, p);
+        p.setShader(null);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
+        pStroke.setColor(0xA0C9A227);
+        c.drawRoundRect(x0 - pad, y0 - pad, x0 + totalW + pad, y0 + cardH + pad, u * 0.018f, u * 0.018f, pStroke);
+        float sr2 = u * 0.0135f;
+        drawScrewAt(c, x0 - pad + sr2 * 1.15f, y0 - pad + sr2 * 1.15f, sr2, 20f);
+        drawScrewAt(c, x0 + totalW + pad - sr2 * 1.15f, y0 - pad + sr2 * 1.15f, sr2, 95f);
+        drawScrewAt(c, x0 - pad + sr2 * 1.15f, y0 + cardH + pad - sr2 * 1.15f, sr2, 140f);
+        drawScrewAt(c, x0 + totalW + pad - sr2 * 1.15f, y0 + cardH + pad - sr2 * 1.15f, sr2, 65f);
+        // digit slots
+        float[] slotCx = new float[4];
+        slotCx[0] = x0 + cardW / 2f;
+        slotCx[1] = slotCx[0] + cardW / 2f + cardGap + cardW / 2f;
+        float colonCx = slotCx[1] + cardW / 2f + cardGap + colonW / 2f;
+        slotCx[2] = colonCx + colonW / 2f + cardGap + cardW / 2f;
+        slotCx[3] = slotCx[2] + cardW + cardGap;
+        for (int i = 0; i < 4; i++) drawFlipDigit(c, i, slotCx[i], cy, nowMs);
+        // colon: two brass dots, breathing once per second
+        p.setStyle(Paint.Style.FILL);
+        int alpha = (int) (140 + 115 * (0.5f + 0.5f * Math.sin(SystemClock.uptimeMillis() / 500.0)));
+        p.setColor(Color.argb(alpha, 0xEF, 0xD0, 0x8A));
+        c.drawCircle(colonCx, cy - cardH * 0.20f, cardW * 0.055f, p);
+        c.drawCircle(colonCx, cy + cardH * 0.20f, cardW * 0.055f, p);
+        // AM / PM mini panel
+        float pmCx = slotCx[3] + cardW / 2f + cardGap + pmW / 2f;
+        float pmH = cardH * 0.52f;
+        p.setColor(0xFF14161C);
+        c.drawRoundRect(pmCx - pmW / 2f, cy - pmH / 2f, pmCx + pmW / 2f, cy + pmH / 2f, u * 0.010f, u * 0.010f, p);
+        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0016f));
+        pStroke.setColor(0x70C9A227);
+        c.drawRoundRect(pmCx - pmW / 2f, cy - pmH / 2f, pmCx + pmW / 2f, cy + pmH / 2f, u * 0.010f, u * 0.010f, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(pmH * 0.42f);
+        p.setColor(0xFFEFD08A);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        c.drawText(hour24 < 12 ? "AM" : "PM", pmCx, cy - (fm.ascent + fm.descent) / 2f, p);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawFlipDigit(Canvas c, int slot, float cx, float cy, long nowMs) {
+        float elapsed = (nowMs - flipStart[slot]) / 360f;
+        boolean anim = flipCur[slot] != flipPrev[slot] && elapsed < 1f;
+        float q = anim ? elapsed : 1f;
+        // card shadow
+        p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
+        c.drawRoundRect(cx - cardW / 2f, cy - cardH / 2f + cardH * 0.045f, cx + cardW / 2f, cy + cardH / 2f + cardH * 0.045f, cardW * 0.08f, cardW * 0.08f, p);
+        // base halves: NEW top revealed, OLD bottom still in place
+        drawHalf(c, cx, cy, flipCur[slot], true, 1f, 0f);
+        drawHalf(c, cx, cy, anim ? flipPrev[slot] : flipCur[slot], false, 1f, 0f);
+        // the moving flap
+        if (anim && q < 0.5f) {
+            drawHalf(c, cx, cy, flipPrev[slot], true, 1f - 2f * q, q * 0.9f);
+        } else if (anim) {
+            drawHalf(c, cx, cy, flipCur[slot], false, 2f * q - 1f, (1f - q) * 0.8f);
+        }
+        // center seam + hinge pins
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.5f, cardH * 0.012f));
+        pStroke.setColor(0xE6000000);
+        c.drawLine(cx - cardW / 2f, cy, cx + cardW / 2f, cy, pStroke);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFFC9A227);
+        c.drawCircle(cx - cardW / 2f + cardW * 0.045f, cy, cardW * 0.032f, p);
+        c.drawCircle(cx + cardW / 2f - cardW * 0.045f, cy, cardW * 0.032f, p);
+    }
+
+    /** One half of a split-flap card. sy folds the half toward the
+     *  center seam (hinge); shade darkens a folding flap. */
+    private void drawHalf(Canvas c, float cx, float cy, int digit, boolean top, float sy, float shade) {
+        if (sy <= 0.001f) return;
+        float l = cx - cardW / 2f, r = cx + cardW / 2f;
+        float t = cy - cardH / 2f, b = cy + cardH / 2f;
+        c.save();
+        if (top) c.clipRect(l, t, r, cy); else c.clipRect(l, cy, r, b);
+        c.translate(cx, cy);
+        c.scale(1f, sy);
+        c.translate(-cx, -cy);
+        Shader face = new LinearGradient(0, t, 0, b,
+            new int[]{0xFF2E333E, 0xFF1B1E26, 0xFF12141A}, new float[]{0f, 0.48f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(face); p.setStyle(Paint.Style.FILL);
+        c.drawRoundRect(l, t, r, b, cardW * 0.08f, cardW * 0.08f, p);
+        p.setShader(null);
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(cardH * 0.74f);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        p.setColor(0x66000000);
+        c.drawText(String.valueOf(digit), cx, cy - (fm.ascent + fm.descent) / 2f + cardH * 0.012f, p);
+        p.setColor(0xFFF2EAD8);
+        c.drawText(String.valueOf(digit), cx, cy - (fm.ascent + fm.descent) / 2f, p);
+        if (shade > 0.01f) {
+            p.setColor(Color.argb((int) (shade * 200), 0, 0, 0));
+            c.drawRect(l, t, r, b, p);
+        }
+        c.restore();
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    // ---------------- day/night phase (v0.3) ----------------
+    private void drawDayNight(Canvas c) {
+        Calendar cal = Calendar.getInstance();
+        double hours = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0
+            + cal.get(Calendar.SECOND) / 3600.0;
+        float rot = (float) (15.0 * (hours - 12.0)); // sun on top at noon, moon at midnight
+        float x = dnCx + shiftX(0.85f), y = dnCy + shiftY(0.85f);
+        float R = dnR;
+        // brass rim
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(u * 0.013f);
+        pStroke.setColor(0xFF6E5210);
+        c.drawCircle(x + u * 0.004f, y + u * 0.006f, R, pStroke);
+        pStroke.setColor(0xFFC9A227);
+        c.drawCircle(x, y, R, pStroke);
+        // the rotating 24h disc, clipped to the aperture
+        c.save();
+        Path clip = new Path();
+        clip.addCircle(x, y, R * 0.90f, Path.Direction.CW);
+        c.clipPath(clip);
+        c.translate(x, y);
+        c.rotate(rot);
+        // night half (lower, local) then day half (upper, local)
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFF0B1026);
+        c.drawArc(-R, -R, R, R, 0, 180, true, p);
+        Shader sky = new LinearGradient(0, -R, 0, R * 0.2f,
+            new int[]{0xFF8FD0E8, 0xFFF7D774, 0xFFF2A65A}, new float[]{0f, 0.72f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(sky);
+        c.drawArc(-R, -R, R, R, 180, 180, true, p);
+        p.setShader(null);
+        // stars on the night half
+        p.setColor(0xFFFFFFFF);
+        for (float[] s : stars) {
+            p.setAlpha((int) (200 * s[2]));
+            c.drawCircle(s[0] * R * 0.90f, s[1] * R * 0.90f, Math.max(1.3f, R * 0.020f * s[2]), p);
+        }
+        p.setAlpha(255);
+        // sun (upper, local)
+        p.setColor(0x55FFC94D);
+        c.drawCircle(0, -R * 0.55f, R * 0.26f, p);
+        pStroke.setStrokeWidth(Math.max(1.6f, R * 0.035f));
+        pStroke.setColor(0xFFFFC94D);
+        for (int i = 0; i < 8; i++) {
+            double a = i * Math.PI / 4;
+            c.drawLine((float) Math.cos(a) * R * 0.24f, -R * 0.55f + (float) Math.sin(a) * R * 0.24f,
+                       (float) Math.cos(a) * R * 0.32f, -R * 0.55f + (float) Math.sin(a) * R * 0.32f, pStroke);
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0xFFFFD968);
+        c.drawCircle(0, -R * 0.55f, R * 0.155f, p);
+        p.setColor(0xFFFFF3C4);
+        c.drawCircle(0, -R * 0.55f, R * 0.105f, p);
+        // moon (lower, local): crescent
+        p.setColor(0xFFF2EAD8);
+        c.drawCircle(0, R * 0.55f, R * 0.135f, p);
+        p.setColor(0xFF0B1026);
+        c.drawCircle(R * 0.055f, R * 0.55f - R * 0.035f, R * 0.115f, p);
+        c.restore();
+        // aperture shading: inner shadow + a glassy top-left glint
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(u * 0.007f);
+        pStroke.setColor(0x59000000);
+        c.drawCircle(x, y, R * 0.90f, pStroke);
+        pStroke.setStrokeWidth(u * 0.010f);
+        pStroke.setColor(0x2EFFFFFF);
+        c.drawArc(x - R * 0.90f, y - R * 0.90f, x + R * 0.90f, y + R * 0.90f, 190, 70, false, pStroke);
+        drawScrewAt(c, x - R * 0.72f, y - R * 0.72f, R * 0.085f, 40f);
+        drawScrewAt(c, x + R * 0.72f, y + R * 0.72f, R * 0.085f, 120f);
     }
 
     private void drawSweep(Canvas c, double t) {

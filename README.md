@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.3 — TIME (flip clock + day/night phase)
+
+- **Split-flap flip clock**: four panels (HH : MM, 12-hour, AM/PM
+  mini panel), each digit on its own flap that physically flips
+  when the minute/hour changes — hinged at the center seam, shaded
+  as it folds. Mounted on a screwed blackened-steel plate above the
+  gears, big enough to read across the room. Real device time.
+- **Day/night phase disc**: a watch-style 24-hour disc in a brass
+  aperture on the battery — sun half and moon-and-stars half,
+  rotating once per day in sync with real time (sun on top at noon,
+  moon on top at midnight).
+- The seconds subdial moved to the lower left to make room.
+
 ## v0.2 — DEPTH (the photograph)
 
 The movement now sits **in a photorealistic phone interior**: PCB,
