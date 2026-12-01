@@ -1138,7 +1138,9 @@ public class GearworksView extends View implements SensorEventListener {
         drawerProgR += ((drawerR ? 1f : 0f) - drawerProgR) * 0.22f;
         if (Math.abs((drawerR ? 1f : 0f) - drawerProgR) < 0.01f) drawerProgR = drawerR ? 1f : 0f;
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (165 * e), 2, 6, 12));
+        // Jeff (v0.12.2): the hub must not dim the movement out —
+        // a whisper of shade (was 165) just to seat the rings.
+        p.setColor(Color.argb((int) (26 * e), 2, 6, 12));
         c.drawRect(0, 0, W, H, p);
         if (hubProg > 0.02f) {
             if (hubProg < 0.98f) drawRing(c, e * (1f - hubProg), t);
@@ -1988,7 +1990,7 @@ public class GearworksView extends View implements SensorEventListener {
         loadApps();
         refreshTelemetry();
         p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (105 * e), 2, 4, 8));
+        p.setColor(Color.argb((int) (40 * e), 2, 4, 8));
         c.drawRect(0, 0, W, H, p);
         float mx = u * 0.055f, top = H * 0.045f, areaH = H * 0.905f;
         float mainH = areaH * 0.695f, gap = H * 0.016f;
@@ -2069,7 +2071,7 @@ public class GearworksView extends View implements SensorEventListener {
         float maxP = Math.max(drawerProgL, drawerProgR);
         if (maxP > 0.02f) {
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (110 * maxP * e), 0, 0, 0));
+            p.setColor(Color.argb((int) (70 * maxP * e), 0, 0, 0));
             c.drawRect(0, 0, W, H, p);
         }
         float rowH = u * 0.104f, titleH = u * 0.052f;

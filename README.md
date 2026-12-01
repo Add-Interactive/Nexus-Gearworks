@@ -5,6 +5,14 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.12.2 — kill the dim
+
+Jeff: opening the hub dimmed the movement out too much. The
+full-screen shade behind the sphere drops from 65% to ~10% —
+just enough to seat the rings, the machine stays alive behind
+them. The Control Hub's own backdrop and the drawer shade are
+lightened to match.
+
 ## v0.12.1 — hub nudge
 
 Jeff: hub down ~20 more pixels from the v0.12 spot. That's it.
