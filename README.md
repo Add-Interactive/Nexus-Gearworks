@@ -5,6 +5,20 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.7 — YOUR SPHERE (add/remove icons, +10 more, all animated)
+
+The hub is **yours to arrange** now, and every bit of it moves:
+**long-press** the sphere and edit mode fades in — pods start to
+wobble, red × badges pop onto everything removable. Tap a pod and
+it implodes with a ring flash; tap the **+ pod** and the app grid
+crossfades in — pick any app on the phone and it grows into the
+sphere, brand new. Tap empty space (or Back) to settle out of
+edit mode. Your set **saves instantly** and survives restarts;
+the nine-dot gateway pod is the one locked piece. Ten more
+defaults join the sphere: YouTube, Calendar, Clock, Calculator,
+Contacts, WhatsApp, Facebook, Instagram, Spotify and Files —
+each shown only if it's really on the phone (28 pods max).
+
 ## v0.6 — THE SPHERE (gears in the core, icons in 3D)
 
 Two changes from Jeff. **No more clock in the middle:** the core

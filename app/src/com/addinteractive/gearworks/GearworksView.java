@@ -78,15 +78,26 @@ public class GearworksView extends View implements SensorEventListener {
     private final long[] flipStart = new long[4];
     // ---- home UI (v0.4): triple-tap opens a cinematic icon ring ----
     private boolean uiOpen = false, gridOpen = false;
+    private boolean editMode = false, pickMode = false;
+    private float editProg = 0f, gridProg = 0f;
+    private long downTimeMs = 0;
+    private boolean longPressFired = false;
     private float uiProg = 0f;
     private static class Slot {
         String key; Bitmap bmp; Intent launch; boolean isApps; float x, y;
         boolean front; float hitR;
+        boolean locked; boolean isAdd;
+        long bornMs;
     }
+    private static class Ghost {
+        float x, y, r; long start;
+    }
+    private final java.util.List<Ghost> ghosts = new ArrayList<>();
+    private final Slot addSlot = new Slot();
     private final List<Slot> slots = new ArrayList<>();
     private boolean slotsBuilt = false;
     private static class AppEntry {
-        String label; Bitmap bmp; Intent launch;
+        String label; Bitmap bmp; Intent launch; String pkg;
     }
     private final List<AppEntry> appEntries = new ArrayList<>();
     private boolean appsLoaded = false;
@@ -809,40 +820,143 @@ public class GearworksView extends View implements SensorEventListener {
     // ring for the phone's real essentials (resolved from what's
     // actually installed; a slot that resolves to nothing is not
     // shown). The grid pod opens every launchable app on the phone.
+    // Hub membership (v0.7): an ordered, persistent key list.
+    // Semantic keys resolve live; "pkg:<package>" keys are apps Jeff
+    // added himself. Anything that stops resolving drops out quietly.
+    private static final String[] DEFAULT_KEYS_V2 = {
+        "pkg:com.google.android.youtube", "calendar", "clock", "calculator", "contacts",
+        "pkg:com.whatsapp", "pkg:com.facebook.katana", "pkg:com.instagram.android",
+        "pkg:com.spotify.music", "files"};
+    private static final String[] DEFAULT_ORDER = {
+        "apps", "phone", "messages", "camera", "browser", "pkg:com.google.android.youtube",
+        "gallery", "email", "maps", "music", "pkg:com.spotify.music", "pkg:com.whatsapp",
+        "pkg:com.instagram.android", "pkg:com.facebook.katana", "calendar", "clock",
+        "calculator", "contacts", "files", "settings", "store"};
+
+    private android.content.SharedPreferences prefs() {
+        return getContext().getSharedPreferences("gearworks", Context.MODE_PRIVATE);
+    }
+
+    private void persistKeys(java.util.List<String> keys) {
+        StringBuilder sb = new StringBuilder();
+        for (String k : keys) {
+            if (sb.length() > 0) sb.append(',');
+            sb.append(k);
+        }
+        prefs().edit().putString("hud_slots", sb.toString()).apply();
+    }
+
+    private void persistSlots() {
+        java.util.List<String> keys = new ArrayList<>();
+        for (Slot s : slots) keys.add(s.key);
+        persistKeys(keys);
+    }
+
     private void buildSlots() {
         if (slotsBuilt) return;
         slotsBuilt = true;
+        android.content.SharedPreferences sp = prefs();
+        java.util.List<String> keys = new ArrayList<>();
+        String saved = sp.getString("hud_slots", null);
+        if (saved != null && !saved.isEmpty()) {
+            keys.addAll(java.util.Arrays.asList(saved.split(",")));
+            if (sp.getInt("hud_defaults_v", 1) < 2) {
+                for (String k : DEFAULT_KEYS_V2) if (!keys.contains(k)) keys.add(k);
+                sp.edit().putInt("hud_defaults_v", 2).apply();
+                persistKeys(keys);
+            }
+        } else {
+            keys.addAll(java.util.Arrays.asList(DEFAULT_ORDER));
+            sp.edit().putInt("hud_defaults_v", 2).apply();
+            persistKeys(keys);
+        }
+        slots.clear();
+        for (String k : keys) addKeySlot(k);
+        boolean hasApps = false;
+        for (Slot s : slots) if (s.isApps) hasApps = true;
+        if (!hasApps) {
+            Slot a = new Slot();
+            a.key = "apps"; a.isApps = true; a.locked = true;
+            slots.add(0, a);
+        }
+        addSlot.key = "+";
+        addSlot.isAdd = true;
+    }
+
+    private void addKeySlot(String key) {
         PackageManager pm = getContext().getPackageManager();
-        Slot apps = new Slot();
-        apps.key = "apps"; apps.isApps = true;
-        slots.add(apps);
-        addIntentSlot(pm, "phone", new Intent(Intent.ACTION_DIAL));
-        addCatSlot(pm, "messages", Intent.CATEGORY_APP_MESSAGING);
-        addIntentSlot(pm, "camera", new Intent(MediaStore.ACTION_IMAGE_CAPTURE));
-        addCatSlot(pm, "browser", Intent.CATEGORY_APP_BROWSER);
-        addCatSlot(pm, "gallery", Intent.CATEGORY_APP_GALLERY);
-        addCatSlot(pm, "email", Intent.CATEGORY_APP_EMAIL);
-        addCatSlot(pm, "maps", Intent.CATEGORY_APP_MAPS);
-        addCatSlot(pm, "music", Intent.CATEGORY_APP_MUSIC);
-        try {
-            Intent s = new Intent(Settings.ACTION_SETTINGS);
-            ResolveInfo ri = pm.resolveActivity(s, 0);
-            if (ri != null) {
+        if (key.equals("apps")) {
+            Slot a = new Slot();
+            a.key = key; a.isApps = true; a.locked = true;
+            slots.add(a);
+            return;
+        }
+        if (key.startsWith("pkg:")) {
+            String pkg = key.substring(4);
+            try {
+                Intent li = pm.getLaunchIntentForPackage(pkg);
+                if (li == null) return;
                 Slot sl = new Slot();
-                sl.key = "settings"; sl.bmp = iconBitmap(pm, ri); sl.launch = s;
+                sl.key = key;
+                sl.bmp = drawableToBitmap(pm.getApplicationIcon(pkg));
+                sl.launch = li;
                 slots.add(sl);
-            }
-        } catch (Exception ignored) { }
-        try {
-            Intent st = pm.getLaunchIntentForPackage("com.android.vending");
-            if (st != null) {
-                Slot sl = new Slot();
-                sl.key = "store";
-                sl.bmp = drawableToBitmap(pm.getApplicationIcon("com.android.vending"));
-                sl.launch = st;
-                slots.add(sl);
-            }
-        } catch (Exception ignored) { }
+            } catch (Exception ignored) { }
+            return;
+        }
+        switch (key) {
+            case "phone": addIntentSlot(pm, key, new Intent(Intent.ACTION_DIAL)); break;
+            case "messages": addCatSlot(pm, key, Intent.CATEGORY_APP_MESSAGING); break;
+            case "camera": addIntentSlot(pm, key, new Intent(MediaStore.ACTION_IMAGE_CAPTURE)); break;
+            case "browser": addCatSlot(pm, key, Intent.CATEGORY_APP_BROWSER); break;
+            case "gallery": addCatSlot(pm, key, Intent.CATEGORY_APP_GALLERY); break;
+            case "email": addCatSlot(pm, key, Intent.CATEGORY_APP_EMAIL); break;
+            case "maps": addCatSlot(pm, key, Intent.CATEGORY_APP_MAPS); break;
+            case "music": addCatSlot(pm, key, Intent.CATEGORY_APP_MUSIC); break;
+            case "calendar": addCatSlot(pm, key, Intent.CATEGORY_APP_CALENDAR); break;
+            case "calculator": addCatSlot(pm, key, Intent.CATEGORY_APP_CALCULATOR); break;
+            case "contacts": addCatSlot(pm, key, Intent.CATEGORY_APP_CONTACTS); break;
+            case "clock": addIntentSlot(pm, key, new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)); break;
+            case "settings":
+                try {
+                    Intent s = new Intent(Settings.ACTION_SETTINGS);
+                    ResolveInfo ri = pm.resolveActivity(s, 0);
+                    if (ri != null) {
+                        Slot sl = new Slot();
+                        sl.key = key; sl.bmp = iconBitmap(pm, ri); sl.launch = s;
+                        slots.add(sl);
+                    }
+                } catch (Exception ignored) { }
+                break;
+            case "store":
+                try {
+                    Intent st = pm.getLaunchIntentForPackage("com.android.vending");
+                    if (st != null) {
+                        Slot sl = new Slot();
+                        sl.key = key;
+                        sl.bmp = drawableToBitmap(pm.getApplicationIcon("com.android.vending"));
+                        sl.launch = st;
+                        slots.add(sl);
+                    }
+                } catch (Exception ignored) { }
+                break;
+            case "files":
+                for (String cand : new String[]{"com.google.android.documentsui", "com.android.documentsui"}) {
+                    try {
+                        Intent li = pm.getLaunchIntentForPackage(cand);
+                        if (li != null) {
+                            Slot sl = new Slot();
+                            sl.key = key;
+                            sl.bmp = drawableToBitmap(pm.getApplicationIcon(cand));
+                            sl.launch = li;
+                            slots.add(sl);
+                            break;
+                        }
+                    } catch (Exception ignored) { }
+                }
+                break;
+            default: break;
+        }
     }
 
     private Bitmap iconBitmap(PackageManager pm, ResolveInfo ri) {
@@ -899,6 +1013,7 @@ public class GearworksView extends View implements SensorEventListener {
             e.label = String.valueOf(ri.loadLabel(pm));
             e.bmp = iconBitmap(pm, ri);
             e.launch = li;
+            e.pkg = ri.activityInfo.packageName;
             if (e.bmp != null) appEntries.add(e);
         }
     }
@@ -913,14 +1028,27 @@ public class GearworksView extends View implements SensorEventListener {
         }
         buildSlots();
         float e = 1f - (float) Math.pow(1f - uiProg, 3); // easeOutCubic
+        gridProg += ((gridOpen ? 1f : 0f) - gridProg) * 0.20f;
+        if (Math.abs((gridOpen ? 1f : 0f) - gridProg) < 0.01f) gridProg = gridOpen ? 1f : 0f;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (165 * e), 2, 6, 12));
         c.drawRect(0, 0, W, H, p);
-        if (gridOpen) drawGrid(c, e);
-        else drawRing(c, e, t);
+        if (gridProg > 0.02f) {
+            if (gridProg < 0.98f) drawRing(c, e * (1f - gridProg), t);
+            drawGrid(c, e * gridProg);
+        } else {
+            drawRing(c, e, t);
+        }
     }
 
     private void drawRing(Canvas c, float e, double t) {
+        if (touchDown && !dragging && !gridOpen && !longPressFired && downTimeMs > 0
+                && SystemClock.uptimeMillis() - downTimeMs > 550) {
+            longPressFired = true;
+            editMode = true;
+        }
+        editProg += ((editMode ? 1f : 0f) - editProg) * 0.18f;
+        if (Math.abs((editMode ? 1f : 0f) - editProg) < 0.01f) editProg = editMode ? 1f : 0f;
         float baseCx = W / 2f, baseCy = H * 0.47f;
         ringR = u * 0.40f * (0.78f + 0.22f * e);
         // hologram flicker: a brief dip every ~2.7 seconds
@@ -985,8 +1113,8 @@ public class GearworksView extends View implements SensorEventListener {
             spherePitchVel *= 0.90;
             if (Math.abs(sphereYawVel) < 0.0016) sphereYawVel = 0.0016; // idle cruise
         }
-        int n = slots.size();
-        float podR = u * 0.060f;
+        int n = slots.size() + (editProg > 0.03f ? 1 : 0);
+        float podR = u * 0.060f * (n <= 12 ? 1f : Math.max(0.66f, 12.5f / n));
         double cosY = Math.cos(sphereYaw), sinY = Math.sin(sphereYaw);
         double cosP = Math.cos(spherePitch), sinP = Math.sin(spherePitch);
         float[] sx = new float[n], sy = new float[n], sz = new float[n];
@@ -1011,7 +1139,7 @@ public class GearworksView extends View implements SensorEventListener {
         for (int oi = 0; oi < n; oi++) {
             int i = order[oi];
             if (sz[i] >= 0) continue;
-            drawPod(c, i, sx[i], sy[i], sz[i], podR, e);
+            drawPod(c, i, sx[i], sy[i], sz[i], podR, e, t);
         }
         // glass core disc, then the gear cluster turning inside it
         p.setStyle(Paint.Style.FILL);
@@ -1025,8 +1153,9 @@ public class GearworksView extends View implements SensorEventListener {
         for (int oi = 0; oi < n; oi++) {
             int i = order[oi];
             if (sz[i] < 0) continue;
-            drawPod(c, i, sx[i], sy[i], sz[i], podR, e);
+            drawPod(c, i, sx[i], sy[i], sz[i], podR, e, t);
         }
+        drawGhosts(c);
         drawMotes(c, ea, t, baseCx, baseCy);
     }
 
@@ -1124,14 +1253,25 @@ public class GearworksView extends View implements SensorEventListener {
         }
     }
 
-    private void drawPod(Canvas c, int i, float x, float y, float z, float podR, float e) {
-        Slot s = slots.get(i);
+    private void drawPod(Canvas c, int i, float x, float y, float z, float podR, float e, double t) {
+        Slot s = i < slots.size() ? slots.get(i) : addSlot;
         float ip = clamp(e * 1.6f - i * 0.055f, 0f, 1f);
         if (ip <= 0.01f) { s.x = -9999; s.front = false; return; }
+        float bp = 1f;
+        if (s.bornMs > 0) {
+            bp = clamp((SystemClock.uptimeMillis() - s.bornMs) / 320f, 0f, 1f);
+            bp = 1f - (1f - bp) * (1f - bp);
+        }
+        if (s.isAdd) bp *= editProg;
+        if (bp <= 0.01f) { s.x = -9999; s.front = false; return; }
+        if (editProg > 0.02f && !s.isAdd) {
+            x += (float) Math.sin(t * 9 + i * 2.3) * u * 0.0030f * editProg;
+            y += (float) Math.cos(t * 11 + i * 1.9) * u * 0.0030f * editProg;
+        }
         float d = (z + 1f) / 2f;                       // 0 back, 1 front
         float smooth = d * d * (3f - 2f * d);
-        float af = (0.20f + 0.80f * smooth) * ip;
-        float pr = podR * (0.55f + 0.55f * d) * (0.5f + 0.5f * ip);
+        float af = (0.20f + 0.80f * smooth) * ip * bp;
+        float pr = podR * (0.55f + 0.55f * d) * (0.5f + 0.5f * ip) * (0.35f + 0.65f * bp);
         s.x = x; s.y = y; s.front = z > -0.05f; s.hitR = pr;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (200 * af), 10, 17, 28));
@@ -1142,7 +1282,13 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawCircle(x, y, pr, pStroke);
         pStroke.setColor(Color.argb((int) (90 * af), 0xFF, 0xFF, 0xFF));
         c.drawArc(x - pr * 0.62f, y - pr * 0.62f, x + pr * 0.62f, y + pr * 0.62f, 195, 80, false, pStroke);
-        if (s.isApps) {
+        if (s.isAdd) {
+            pStroke.setStrokeWidth(Math.max(2f, u * 0.004f));
+            pStroke.setColor(Color.argb((int) (240 * af), 0xE8, 0xED, 0xF5));
+            float b = pr * 0.42f;
+            c.drawLine(x - b, y, x + b, y, pStroke);
+            c.drawLine(x, y - b, x, y + b, pStroke);
+        } else if (s.isApps) {
             p.setColor(Color.argb((int) (235 * af), 0xE8, 0xED, 0xF5));
             float dd = pr * 0.30f, off = pr * 0.34f;
             for (int gxi = -1; gxi <= 1; gxi++)
@@ -1154,6 +1300,36 @@ public class GearworksView extends View implements SensorEventListener {
             float inset = pr * 0.30f;
             RectF dst = new RectF(x - pr + inset, y - pr + inset, x + pr - inset, y + pr - inset);
             c.drawBitmap(s.bmp, null, dst, ip2);
+        }
+        // edit-mode remove badge (the apps gateway is locked)
+        if (editProg > 0.03f && !s.locked && !s.isAdd) {
+            float bx = x + pr * 0.74f, by = y - pr * 0.74f, br = pr * 0.34f * editProg;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (235 * af), 0xB2, 0x22, 0x2C));
+            c.drawCircle(bx, by, br, p);
+            pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0026f));
+            pStroke.setColor(Color.argb((int) (250 * af), 0xFF, 0xFF, 0xFF));
+            float xx = br * 0.45f;
+            c.drawLine(bx - xx, by - xx, bx + xx, by + xx, pStroke);
+            c.drawLine(bx - xx, by + xx, bx + xx, by - xx, pStroke);
+        }
+    }
+
+    /** A removed pod's exit: shrink, fade, and a thin ring flash. */
+    private void drawGhosts(Canvas c) {
+        long now = SystemClock.uptimeMillis();
+        for (int i = ghosts.size() - 1; i >= 0; i--) {
+            Ghost g = ghosts.get(i);
+            float age = (now - g.start) / 280f;
+            if (age >= 1f) { ghosts.remove(i); continue; }
+            float r = g.r * (1f - age * 0.85f);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) ((1f - age) * 190), 10, 17, 28));
+            c.drawCircle(g.x, g.y, r, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0024f));
+            pStroke.setColor(Color.argb((int) ((1f - age) * 200), 0xFF, 0x6B, 0x74));
+            c.drawCircle(g.x, g.y, g.r * (0.6f + age * 1.1f), pStroke);
         }
     }
 
@@ -1221,7 +1397,8 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     public boolean closeUiIfOpen() {
-        if (gridOpen) { gridOpen = false; return true; }
+        if (editMode) { editMode = false; return true; }
+        if (gridOpen) { gridOpen = false; pickMode = false; return true; }
         if (uiOpen) { uiOpen = false; return true; }
         return false;
     }
@@ -1233,6 +1410,8 @@ public class GearworksView extends View implements SensorEventListener {
             getContext().startActivity(li);
             uiOpen = false;
             gridOpen = false;
+            editMode = false;
+            pickMode = false;
         } catch (Exception ignored) { }
     }
 
@@ -1242,6 +1421,8 @@ public class GearworksView extends View implements SensorEventListener {
             case MotionEvent.ACTION_DOWN:
                 downX = x; downY = y; lastTouchX = x; lastTouchY = y; dragging = false;
                 touchDown = true;
+                downTimeMs = SystemClock.uptimeMillis();
+                longPressFired = false;
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (gridOpen && uiProg > 0.5f) {
@@ -1263,20 +1444,63 @@ public class GearworksView extends View implements SensorEventListener {
                 return true;
             case MotionEvent.ACTION_UP:
                 touchDown = false;
+                if (longPressFired) { longPressFired = false; dragging = false; return true; }
                 float dist = (float) Math.hypot(x - downX, y - downY);
                 long now = SystemClock.uptimeMillis();
                 if (dist < u * 0.03f && !dragging) {
                     if (uiOpen && uiProg > 0.5f) {
                         if (gridOpen) {
                             float clX = W - u * 0.075f, clY = H * 0.042f;
-                            if (Math.hypot(x - clX, y - clY) < u * 0.06f) { gridOpen = false; return true; }
+                            if (Math.hypot(x - clX, y - clY) < u * 0.06f) { gridOpen = false; pickMode = false; return true; }
                             int col = (int) (x / gridCellW);
                             int row = (int) ((y - gridTop + gridScroll) / gridCellH);
                             int idx = row * 4 + col;
                             if (y > gridTop && idx >= 0 && idx < appEntries.size()) {
-                                launch(appEntries.get(idx).launch);
+                                AppEntry en = appEntries.get(idx);
+                                if (pickMode) {
+                                    String key = "pkg:" + en.pkg;
+                                    boolean dup = false;
+                                    for (Slot s : slots) if (key.equals(s.key)) dup = true;
+                                    if (!dup && slots.size() < 28) {
+                                        addKeySlot(key);
+                                        Slot added = slots.get(slots.size() - 1);
+                                        if (key.equals(added.key)) added.bornMs = SystemClock.uptimeMillis();
+                                        persistSlots();
+                                    }
+                                    pickMode = false;
+                                    gridOpen = false;
+                                } else {
+                                    launch(en.launch);
+                                }
                                 return true;
                             }
+                        } else if (editMode) {
+                            if (addSlot.front && Math.hypot(x - addSlot.x, y - addSlot.y) < Math.max(addSlot.hitR, u * 0.045f)) {
+                                if (slots.size() < 28) {
+                                    pickMode = true;
+                                    gridOpen = true;
+                                    gridScroll = 0f;
+                                    loadApps();
+                                }
+                                return true;
+                            }
+                            for (int i = slots.size() - 1; i >= 0; i--) {
+                                Slot s = slots.get(i);
+                                if (s.front && Math.hypot(x - s.x, y - s.y) < Math.max(s.hitR, u * 0.05f)) {
+                                    if (!s.locked) {
+                                        Ghost g = new Ghost();
+                                        g.x = s.x; g.y = s.y;
+                                        g.r = Math.max(s.hitR, u * 0.04f);
+                                        g.start = SystemClock.uptimeMillis();
+                                        ghosts.add(g);
+                                        slots.remove(i);
+                                        persistSlots();
+                                    }
+                                    return true;
+                                }
+                            }
+                            editMode = false;
+                            return true;
                         } else {
                             for (Slot s : slots) {
                                 if (s.front && Math.hypot(x - s.x, y - s.y) < Math.max(s.hitR, u * 0.045f)) {
@@ -1297,7 +1521,7 @@ public class GearworksView extends View implements SensorEventListener {
                     if (tapCount >= 3) {
                         tapCount = 0;
                         uiOpen = !uiOpen;
-                        if (!uiOpen) gridOpen = false;
+                        if (!uiOpen) { gridOpen = false; editMode = false; pickMode = false; }
                         if (uiOpen) buildSlots();
                     }
                 }
