@@ -5,6 +5,10 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.12.3 — hub nudge II
+
+Jeff: entire hub down another ~20 pixels.
+
 ## v0.12.2 — kill the dim
 
 Jeff: opening the hub dimmed the movement out too much. The
