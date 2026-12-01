@@ -761,6 +761,48 @@ public class GearworksView extends View implements SensorEventListener {
         Paint.FontMetrics fm = p.getFontMetrics();
         c.drawText(hour24 < 12 ? "AM" : "PM", pmCx, cy - (fm.ascent + fm.descent) / 2f, p);
         p.setTextAlign(Paint.Align.LEFT);
+        // Jeff (v0.14): DATE TILES — small copper minis along the
+        // bottom right of the clock: weekday | month | day.
+        String[] dowNames = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
+        String dow = dowNames[cal.get(Calendar.DAY_OF_WEEK) - 1];
+        String mon = String.format("%02d", cal.get(Calendar.MONTH) + 1);
+        String day = String.format("%02d", cal.get(Calendar.DAY_OF_MONTH));
+        float mH = cardH * 0.36f, mGap = cardGap * 0.55f;
+        float wDow = cardW * 0.98f, wNum = cardW * 0.54f;
+        float rowW = wDow + wNum + wNum + 2 * mGap;
+        float rightEdge = pmCx + pmW / 2f;
+        float mCy = cy + cardH / 2f + u * 0.014f + mH / 2f;
+        float mx = rightEdge - rowW;
+        drawMiniTile(c, mx + wDow / 2f, mCy, wDow, mH, dow); mx += wDow + mGap;
+        drawMiniTile(c, mx + wNum / 2f, mCy, wNum, mH, mon); mx += wNum + mGap;
+        drawMiniTile(c, mx + wNum / 2f, mCy, wNum, mH, day);
+    }
+
+    /** A small static copper tile (date readouts) — same face as
+     *  the flip tiles, with the center seam, no animation. */
+    private void drawMiniTile(Canvas c, float cx, float cy, float w, float h, String text) {
+        p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
+        c.drawRoundRect(cx - w / 2f, cy - h / 2f + h * 0.10f, cx + w / 2f, cy + h / 2f + h * 0.10f, w * 0.10f, w * 0.10f, p);
+        Shader face = new LinearGradient(0, cy - h / 2f, 0, cy + h / 2f,
+            new int[]{0xFFFFE9C4, 0xFFF7B98A, 0xFFDD9259, 0xFF8A4B26, 0xFFCE7F47, 0xFFF2C49B},
+            new float[]{0f, 0.30f, 0.46f, 0.54f, 0.68f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(face);
+        c.drawRoundRect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f, w * 0.10f, w * 0.10f, p);
+        p.setShader(null);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, h * 0.03f));
+        pStroke.setColor(0xE62A1408);
+        c.drawLine(cx - w / 2f, cy, cx + w / 2f, cy, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(h * 0.52f);
+        Paint.FontMetrics fm2 = p.getFontMetrics();
+        p.setColor(0xBFFFE3C2);
+        c.drawText(text, cx, cy - (fm2.ascent + fm2.descent) / 2f + h * 0.035f, p);
+        p.setColor(0xFF2A1408);
+        c.drawText(text, cx, cy - (fm2.ascent + fm2.descent) / 2f, p);
+        p.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawFlipDigit(Canvas c, int slot, float cx, float cy, long nowMs) {

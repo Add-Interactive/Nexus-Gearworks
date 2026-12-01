@@ -9,7 +9,9 @@ starting with Gizmo's Space.
 
 Jeff: the flip-clock tiles go copper. Polished copper faces
 with a bright shine band, warm engraved digits, bronze hinge
-pins — and the AM/PM tile and colon dots match.
+pins — and the AM/PM tile and colon dots match. Plus DATE
+TILES: three small copper minis (weekday | month | day) along
+the bottom right of the clock.
 
 ## v0.13.1 — centred in the ring
 
