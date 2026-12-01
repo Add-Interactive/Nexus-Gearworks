@@ -5,6 +5,26 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.11 — GEAR TRAIN (the hub drops, the beam goes, the rings grow teeth)
+
+Three of Jeff's calls in one build. **The projection beam is
+gone** — no puck, no cone, no rising pulse rings. **The whole
+hub moves down to where the puck used to sit**, centred over
+the lower movement so it lines up with the background machinery
+(ring size slimmed slightly so the wider stack still fits the
+screen). And **three of the rings are now hollow gear rings
+with smaller gears meshing between them**, steampunk-style:
+a brass outer ring (120 teeth), a steel middle ring and a
+copper inner ring, with four pinions between the outer pair
+and three between the inner pair. It's one real train — a
+single governed driver, every other wheel turning at its true
+meshing ratio (the pinions whirr at 13–20×, the middle ring
+counter-rotates). The middle ring wears the old flowing dash
+band as its skin, light streaming through the band as it turns.
+Retired to make room: the hairlines, pulse wave, dashed pair,
+comet and morph polygon; the battery/RAM gauges moved onto the
+glass over the gear core, clear of the copper ring.
+
 ## v0.10.1 — the stuck pods, fixed
 
 Jeff: a few icons stayed small and transparent even at the
