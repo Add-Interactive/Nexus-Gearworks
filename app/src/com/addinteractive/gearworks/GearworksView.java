@@ -234,8 +234,9 @@ public class GearworksView extends View implements SensorEventListener {
         super.onAttachedToWindow();
         running = true;
         if (sm != null) {
-            Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
-            if (acc != null) sm.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME);
+            // Jeff (v0.13): tilt parallax REMOVED — no sensor registration;
+            // rawTx/rawTy stay 0, so shiftX/shiftY are always 0 and neither
+            // the movement nor the hub drifts when the phone moves.
         }
         postInvalidateDelayed(16);
     }
@@ -247,8 +248,7 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     @Override public void onSensorChanged(SensorEvent e) {
-        rawTx = clamp(-e.values[0] / 9.81f, -0.7f, 0.7f);
-        rawTy = clamp(e.values[1] / 9.81f, -0.7f, 0.7f);
+        // unused since v0.13 (listener never registered)
     }
 
     @Override public void onAccuracyChanged(Sensor s, int a) { }

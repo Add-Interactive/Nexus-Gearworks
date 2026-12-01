@@ -5,6 +5,14 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.13 — steady machine
+
+Jeff: the phone-movement tilt effect goes. Gears sliding in
+place looked wrong, so the accelerometer parallax is removed
+entirely — the movement, the plate and the hub are all static
+when the phone moves (the hub still animates on its own; it
+just doesn't drift with your hand).
+
 ## v0.12.3 — hub nudge II
 
 Jeff: entire hub down another ~20 pixels.
