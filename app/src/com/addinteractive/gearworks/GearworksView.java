@@ -1460,6 +1460,71 @@ public class GearworksView extends View implements SensorEventListener {
         }
     }
 
+    /** A steampunk mechanical arm: edge mount, piston, twin brass
+     *  bars and an elbow joint, ending in a gripper claw. side -1
+     *  reaches in from the left edge, +1 from the right. armOut
+     *  0..1 retracts it back into the edge once delivery is done. */
+    private void drawMechArm(Canvas c, int side, float y, float attachX, float ea, float armOut) {
+        float edgeX = side < 0 ? 0 : W;
+        float ax = attachX + side * armOut * W * 0.55f;
+        float alpha = ea * (1f - armOut);
+        if (alpha <= 0.01f) return;
+        if (side < 0 && ax < u * 0.03f) return;
+        if (side > 0 && ax > W - u * 0.03f) return;
+        int a = (int) (235 * alpha);
+        float barDy = u * 0.017f, barH = u * 0.011f;
+        // mount plate on the edge
+        float mx0 = side < 0 ? 0 : W - u * 0.030f;
+        p.setStyle(Paint.Style.FILL); p.setColor(Color.argb(a, 0x4A, 0x32, 0x14));
+        c.drawRoundRect(mx0, y - u * 0.052f, mx0 + u * 0.030f, y + u * 0.052f, u * 0.006f, u * 0.006f, p);
+        p.setColor(Color.argb(a, 0xF0, 0xC0, 0x8A));
+        for (int bIdx = -1; bIdx <= 1; bIdx += 2)
+            c.drawCircle(mx0 + u * 0.015f, y + bIdx * u * 0.038f, u * 0.0045f, p);
+        // piston cylinder + rod near the edge
+        float px0 = side < 0 ? u * 0.030f : W - u * 0.115f;
+        p.setColor(Color.argb(a, 0x6E, 0x45, 0x1E));
+        c.drawRoundRect(px0, y - u * 0.020f, px0 + u * 0.085f, y + u * 0.020f, u * 0.008f, u * 0.008f, p);
+        p.setColor(Color.argb(a, 0xD9, 0xB8, 0x78));
+        c.drawRect(px0, y - u * 0.020f, px0 + u * 0.085f, y - u * 0.008f, p);
+        // twin brass bars from the mount to the claw
+        float bx0 = side < 0 ? u * 0.020f : W - u * 0.020f;
+        for (int s = -1; s <= 1; s += 2) {
+            float by = y + s * barDy;
+            p.setColor(Color.argb(a, 0x8A, 0x5A, 0x24));
+            c.drawRect(Math.min(bx0, ax), by - barH / 2f, Math.max(bx0, ax), by + barH / 2f, p);
+            p.setColor(Color.argb(a, 0xF7, 0xCD, 0x9E));
+            c.drawRect(Math.min(bx0, ax), by - barH / 2f, Math.max(bx0, ax), by - barH * 0.14f, p);
+        }
+        // elbow joint midway
+        float jx = (bx0 + ax) / 2f;
+        p.setColor(Color.argb(a, 0x5E, 0x3A, 0x16));
+        c.drawCircle(jx, y, u * 0.027f, p);
+        p.setColor(Color.argb(a, 0xC7, 0x9A, 0x55));
+        c.drawCircle(jx, y, u * 0.019f, p);
+        p.setColor(Color.argb(a, 0x8E, 0x1F, 0x2F));
+        c.drawCircle(jx, y, u * 0.0075f, p);
+        // rivets marching along the bars
+        p.setColor(Color.argb(a, 0x2A, 0x16, 0x06));
+        float span = Math.abs(ax - bx0);
+        int nRiv = Math.max(2, (int) (span / (u * 0.055f)));
+        for (int i2 = 1; i2 < nRiv; i2++) {
+            float rxv = bx0 + (ax - bx0) * (i2 / (float) nRiv);
+            c.drawCircle(rxv, y - barDy, u * 0.0032f, p);
+            c.drawCircle(rxv, y + barDy, u * 0.0032f, p);
+        }
+        // gripper claw at the attach point
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(u * 0.0075f);
+        pStroke.setColor(Color.argb(a, 0xC7, 0x9A, 0x55));
+        for (int s = -1; s <= 1; s += 2) {
+            Path claw = new Path();
+            claw.moveTo(ax - side * u * 0.030f, y + s * u * 0.034f);
+            claw.lineTo(ax, y + s * u * 0.034f);
+            claw.lineTo(ax, y + s * u * 0.014f);
+            c.drawPath(claw, pStroke);
+        }
+    }
+
     private void drawRing(Canvas c, float e, double t) {
         if (touchDown && !dragging && !hubOpen && !longPressFired && downTimeMs > 0
                 && SystemClock.uptimeMillis() - downTimeMs > 550) {
@@ -1478,6 +1543,14 @@ public class GearworksView extends View implements SensorEventListener {
         for (FxRing fr : fxRings) tickGov(fr.gov, fxNow, fxDt);
         editProg += ((editMode ? 1f : 0f) - editProg) * 0.18f;
         if (Math.abs((editMode ? 1f : 0f) - editProg) < 0.01f) editProg = editMode ? 1f : 0f;
+        // Jeff (v0.20): DEPLOYMENT — the hub no longer just appears.
+        // Mechanical arms carry it in from both sides of the phone:
+        // the sun and gears ride in from the LEFT, the rest of the HUD
+        // from the RIGHT, then the arms retract into the edges.
+        float eUi = 1f - (float) Math.pow(1f - uiProg, 3);
+        float slide = 1f - eUi;
+        float dxL = -slide * W * 0.92f, dxR = slide * W * 0.92f;
+        float armOut = eUi < 0.88f ? 0f : (eUi - 0.88f) / 0.12f;
         float baseCx = W / 2f;
         // v0.11 dropped the hub to the old puck spot; Jeff: too far —
         // v0.11.1 puts it back to basically screen centre, just ~50px
@@ -1489,17 +1562,23 @@ public class GearworksView extends View implements SensorEventListener {
         float flick = (t % 2.7) < 0.055 ? 0.84f : 1f;
         float ea = e * flick;
         // depth layers, far to near — each parallaxes against the others
-        float gx = baseCx + shiftX(1.25f), gy = baseCy + shiftY(1.25f);   // globe
-        float rx = baseCx + shiftX(1.70f), ry = baseCy + shiftY(1.70f);   // segment rings
+        float gx = baseCx + shiftX(1.25f) + dxR, gy = baseCy + shiftY(1.25f);   // globe
+        float rx = baseCx + shiftX(1.70f) + dxR, ry = baseCy + shiftY(1.70f);   // segment rings
         float kx = baseCx + shiftX(2.45f), ky = baseCy + shiftY(2.45f);   // core
-        float pcx = baseCx + shiftX(2.95f), pcy = baseCy + shiftY(2.95f); // pods
+        float pcx = baseCx + shiftX(2.95f) + dxR, pcy = baseCy + shiftY(2.95f); // pods
         ringCx = kx; ringCy = ky; // core center, for the tap-to-close test
+        float kxR = kx + dxR, kxL = kx + dxL;
+        // the arms draw first, behind everything they carry
+        if (slide > 0.001f || armOut > 0f) {
+            drawMechArm(c, -1, ky, kxL - ringR * 0.68f, ea, armOut);
+            drawMechArm(c, 1, ky, kxR + ringR * 1.30f, ea, armOut);
+        }
 
         drawHoloGlobe(c, gx, gy, ringR * 0.66f, ea, t);
 
         // ---- the ring stack (v0.8): every ring on its own depth plane ----
-        float tx = baseCx + shiftX(1.45f), ty = baseCy + shiftY(1.45f); // tick crown
-        float wx = baseCx + shiftX(1.58f), wy = baseCy + shiftY(1.58f); // gear ring
+        float tx = baseCx + shiftX(1.45f) + dxR, ty = baseCy + shiftY(1.45f); // tick crown
+        float wx = baseCx + shiftX(1.58f) + dxR, wy = baseCy + shiftY(1.58f); // gear ring
         drawTickCrown(c, tx, ty, ringR * 1.24f, ea, govCrown.ang);
         drawGearTrain(c, wx, wy, ea, t);
         // segmented rings, leaning slightly on their plane
@@ -1530,7 +1609,7 @@ public class GearworksView extends View implements SensorEventListener {
             }
         }
         c.restore();
-        drawFxRings(c, baseCx, baseCy, ea, t);
+        drawFxRings(c, baseCx + dxR, baseCy, ea, t);
         // traveling nodes with arc trails, riding the outer segment ring
         pStroke.setStyle(Paint.Style.STROKE);
         for (int k = 0; k < 3; k++) {
@@ -1548,7 +1627,7 @@ public class GearworksView extends View implements SensorEventListener {
             c.drawCircle(nx, ny, u * 0.0075f, p);
         }
         // chase lights: a pulse of light running a fine dotted ring
-        float hx = baseCx + shiftX(1.90f), hy = baseCy + shiftY(1.90f);
+        float hx = baseCx + shiftX(1.90f) + dxR, hy = baseCy + shiftY(1.90f);
         p.setStyle(Paint.Style.FILL);
         for (int k = 0; k < 36; k++) {
             double ca = Math.toRadians(k * 10 + govChase.ang);
@@ -1564,23 +1643,23 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(u * 0.011f);
         pStroke.setColor(Color.argb((int) (55 * ea), 0xFF, 0x3C, 0x50));
-        c.drawCircle(kx - u * 0.0035f, ky, gr, pStroke);
+        c.drawCircle(kxR - u * 0.0035f, ky, gr, pStroke);
         pStroke.setColor(Color.argb((int) (55 * ea), 0x3C, 0x78, 0xFF));
-        c.drawCircle(kx + u * 0.0035f, ky, gr, pStroke);
+        c.drawCircle(kxR + u * 0.0035f, ky, gr, pStroke);
         for (int pass = 0; pass < 3; pass++) {
             pStroke.setStrokeWidth(u * (0.024f - pass * 0.0075f));
             pStroke.setColor(Color.argb((int) ((pass == 0 ? 34 : pass == 1 ? 80 : 215) * ea), 0x22, 0xD3, 0xEE));
-            c.drawCircle(kx, ky, gr, pStroke);
+            c.drawCircle(kxR, ky, gr, pStroke);
         }
         // opening shockwave as the core ignites
         if (uiOpen && uiProg > 0.5f && uiProg < 1f) {
             float sp = (uiProg - 0.5f) / 0.5f;
             pStroke.setStrokeWidth(u * 0.004f);
             pStroke.setColor(Color.argb((int) ((1f - sp) * 110 * ea), 0x22, 0xD3, 0xEE));
-            c.drawCircle(kx, ky, ringR * (0.62f + 1.05f * sp), pStroke);
+            c.drawCircle(kxR, ky, ringR * (0.62f + 1.05f * sp), pStroke);
         }
         refreshTelemetry();
-        drawTelemetry(c, kx, ky, ea);
+        drawTelemetry(c, kxR, ky, ea);
 
         // ---- 3D icon sphere: fibonacci ball on a trackball rig ----
         if (rotM == null) applyRot(0, 0, 0);
@@ -1620,32 +1699,32 @@ public class GearworksView extends View implements SensorEventListener {
         // glass core disc, then the gear cluster turning inside it
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (120 * ea), 4, 9, 16));
-        c.drawCircle(kx, ky, ringR * 0.60f, p);
-        drawHubGears(c, kx, ky, t);
+        c.drawCircle(kxR, ky, ringR * 0.60f, p);
+        drawHubGears(c, kxL, ky, t);
         // real-data gauge arcs over the glass (battery cyan, RAM violet)
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeCap(Paint.Cap.ROUND);
         if (battPct >= 0) {
             pStroke.setStrokeWidth(u * 0.0075f);
             pStroke.setColor(Color.argb((int) (60 * ea), 0x22, 0xD3, 0xEE));
-            c.drawCircle(kx, ky, ringR * 0.565f, pStroke);
+            c.drawCircle(kxR, ky, ringR * 0.565f, pStroke);
             pStroke.setColor(Color.argb((int) (225 * ea), 0x22, 0xD3, 0xEE));
-            c.drawArc(kx - ringR * 0.565f, ky - ringR * 0.565f, kx + ringR * 0.565f, ky + ringR * 0.565f,
+            c.drawArc(kxR - ringR * 0.565f, ky - ringR * 0.565f, kxR + ringR * 0.565f, ky + ringR * 0.565f,
                 -90f, battPct * 3.6f, false, pStroke);
         }
         if (ramPct >= 0) {
             pStroke.setStrokeWidth(u * 0.0055f);
             pStroke.setColor(Color.argb((int) (55 * ea), 0xB3, 0x88, 0xFF));
-            c.drawCircle(kx, ky, ringR * 0.530f, pStroke);
+            c.drawCircle(kxR, ky, ringR * 0.530f, pStroke);
             pStroke.setColor(Color.argb((int) (215 * ea), 0xB3, 0x88, 0xFF));
-            c.drawArc(kx - ringR * 0.530f, ky - ringR * 0.530f, kx + ringR * 0.530f, ky + ringR * 0.530f,
+            c.drawArc(kxR - ringR * 0.530f, ky - ringR * 0.530f, kxR + ringR * 0.530f, ky + ringR * 0.530f,
                 -90f, ramPct * 3.6f, false, pStroke);
         }
-        drawHubOrrery(c, kx, ky, ea, t);
+        drawHubOrrery(c, kxL, ky, ea, t);
         pStroke.setStrokeCap(Paint.Cap.BUTT);
         pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
-        c.drawCircle(kx, ky, ringR * 0.60f, pStroke);
+        c.drawCircle(kxR, ky, ringR * 0.60f, pStroke);
         // front-half pods (tappable)
         for (int oi = 0; oi < n; oi++) {
             int i = order[oi];
