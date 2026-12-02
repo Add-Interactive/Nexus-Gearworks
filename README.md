@@ -5,6 +5,15 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.24 — solid tabs, geared sliders
+
+The SYS/APPS gear tabs no longer blink: solid brass, spin
+only. The brightness and volume tracks each gain a gear on
+BOTH ends that turn with the value, meshing against the knob
+gear — and grabbing an end gear drags the slider just like
+the track. Meshing gear pairs on both screen edges spin up
+as the hub deploys, tying the panel stack into the frame.
+
 ## v0.23 — set as home
 
 The app always declared the HOME role, but there was no way

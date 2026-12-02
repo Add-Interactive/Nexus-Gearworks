@@ -3102,7 +3102,7 @@ public class GearworksView extends View implements SensorEventListener {
                 p.setTextSize(u * 0.021f);
                 p.setColor(Color.argb((int) (220 * e), 0xF0, 0xE2, 0xC8));
                 c.drawText(slLab[sIdx], innerX, ry + u * 0.026f, p);
-                float tx0 = innerX + u * 0.155f, tx1 = innerX + innerW - u * 0.006f;
+                float tx0 = innerX + u * 0.180f, tx1 = innerX + innerW - u * 0.056f;
                 float tcy = ry + u * 0.018f;
                 pStroke.setStyle(Paint.Style.STROKE);
                 pStroke.setStrokeWidth(Math.max(2f, u * 0.0035f));
@@ -3117,7 +3117,12 @@ public class GearworksView extends View implements SensorEventListener {
                 pStroke.setColor(Color.argb((int) (245 * e), 0xFF, 0xC4, 0x4D));
                 c.drawLine(tx0, tcy, tx0 + (tx1 - tx0) * val, tcy, pStroke);
                 drawBrassGear(c, tx0 + (tx1 - tx0) * val, tcy, u * 0.021f, val * 300 + (sIdx == 0 ? 0 : 40), e);
-                float[] hit = {tx0 - u * 0.02f, ry - u * 0.008f, tx1 + u * 0.02f, ry + u * 0.062f};
+                // a gear on each end of the track, turning WITH the value —
+                // meshing against the knob gear; grabbing either end gear
+                // drags the slider just like the track does
+                drawBrassGear(c, tx0 - u * 0.031f, tcy, u * 0.0195f, -val * 340 + t * 5, e);
+                drawBrassGear(c, tx1 + u * 0.031f, tcy, u * 0.0195f, val * 340 - t * 5, e);
+                float[] hit = {tx0 - u * 0.058f, ry - u * 0.008f, tx1 + u * 0.058f, ry + u * 0.062f};
                 if (sIdx == 0) brightHit = hit; else volHit = hit;
             }
             p.setTypeface(android.graphics.Typeface.DEFAULT);
@@ -3184,6 +3189,13 @@ public class GearworksView extends View implements SensorEventListener {
             c.drawText(lines[i], hubMainX + u * 0.020f, ly + i * u * 0.040f, p);
         }
         p.setTypeface(android.graphics.Typeface.DEFAULT);
+        // blend gears: meshing pairs on both screen edges spin up with
+        // the deployment, tying the panel stack into the phone's frame
+        float midY = hubMainY + hubMainH * 0.5f;
+        drawBrassGear(c, u * 0.026f, midY, u * 0.020f, hp * 540 + t * 12, e);
+        drawBrassGear(c, W - u * 0.026f, midY, u * 0.020f, -(hp * 540 + t * 12), e);
+        drawBrassGear(c, u * 0.026f, midY + u * 0.050f, u * 0.014f, -(hp * 720 + t * 17), e);
+        drawBrassGear(c, W - u * 0.026f, midY + u * 0.050f, u * 0.014f, hp * 720 + t * 17, e);
         drawHubDrawers(c, e, t);
     }
 
@@ -3324,14 +3336,13 @@ public class GearworksView extends View implements SensorEventListener {
         if (!pickMode) {
             float tabCY = hubMainY + hubMainH * 0.5f;
             float gearR = u * 0.054f;
-            float pulse = 0.80f + 0.20f * (float) Math.sin(t * 3.2);
             // left gear tab (SYS)
             float lx = drawerProgL * dw + u * 0.026f;
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(2f, u * 0.0045f));
-            pStroke.setColor(Color.argb((int) (200 * pulse * e), 0xC7, 0x9A, 0x55));
+            pStroke.setColor(Color.argb((int) (215 * e), 0xC7, 0x9A, 0x55));
             c.drawLine(0, tabCY, lx, tabCY, pStroke);
-            drawBrassGear(c, lx, tabCY, gearR, t * 26 + drawerProgL * 260, e * pulse + 0.25f * e);
+            drawBrassGear(c, lx, tabCY, gearR, t * 26 + drawerProgL * 260, e);
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (225 * e), 0x2E, 0x1E, 0x0E));
             c.drawRoundRect(lx - u * 0.034f, tabCY + gearR + u * 0.008f, lx + u * 0.034f, tabCY + gearR + u * 0.040f, u * 0.007f, u * 0.007f, p);
@@ -3348,9 +3359,9 @@ public class GearworksView extends View implements SensorEventListener {
             float rx2 = W - drawerProgR * dw - u * 0.026f;
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(2f, u * 0.0045f));
-            pStroke.setColor(Color.argb((int) (200 * pulse * e), 0xC7, 0x9A, 0x55));
+            pStroke.setColor(Color.argb((int) (215 * e), 0xC7, 0x9A, 0x55));
             c.drawLine(rx2, tabCY, W, tabCY, pStroke);
-            drawBrassGear(c, rx2, tabCY, gearR, -(t * 26 + drawerProgR * 260), e * pulse + 0.25f * e);
+            drawBrassGear(c, rx2, tabCY, gearR, -(t * 26 + drawerProgR * 260), e);
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (225 * e), 0x2E, 0x1E, 0x0E));
             c.drawRoundRect(rx2 - u * 0.038f, tabCY + gearR + u * 0.008f, rx2 + u * 0.038f, tabCY + gearR + u * 0.040f, u * 0.007f, u * 0.007f, p);
