@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.34 — no flicker
+
+Jeff's call: every flicker source is out. The light band
+that swept the whole screen every ~11 seconds is deleted,
+the hologram brightness dip every ~2.7 seconds is deleted,
+the dome's bezel lights no longer blink (steady amber while
+travelling), the trace energy pulses are removed, and the
+mid-travel motion ghost is removed. What remains moves
+smoothly or holds steady.
+
 ## v0.33 — the Machined pass
 
 The full sophistication pass Jeff approved. Surface: a

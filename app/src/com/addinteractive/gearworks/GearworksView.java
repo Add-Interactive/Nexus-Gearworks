@@ -475,7 +475,6 @@ public class GearworksView extends View implements SensorEventListener {
         drawSeconds(c, t);
         drawBalance(c, t);
         drawBatteryTube(c);
-        drawSweep(c, t);
         // v0.31: dome state (persisted) + its easing runs in the scene
         if (!domeLoaded) {
             domeLoaded = true;
@@ -922,19 +921,6 @@ public class GearworksView extends View implements SensorEventListener {
             tri.arcTo(new RectF(ox - R, oy - R, ox + R, oy + R),
                 (float) Math.toDegrees(a0 + rot), (float) Math.toDegrees(a1 - a0));
             tri.close();
-            // motion ghost: where the plate was a blink ago
-            if (pe > 0.12f && pe < 0.88f) {
-                float gox = cx + (float) Math.cos(bis) * (off + R * 0.075f), goy = cy + (float) Math.sin(bis) * (off + R * 0.075f);
-                Path gho = new Path();
-                gho.moveTo(gox, goy);
-                gho.lineTo(gox + (float) Math.cos(a0 + rot) * R, goy + (float) Math.sin(a0 + rot) * R);
-                gho.arcTo(new RectF(gox - R, goy - R, gox + R, goy + R),
-                    (float) Math.toDegrees(a0 + rot), (float) Math.toDegrees(a1 - a0));
-                gho.close();
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.argb((int) (42 * alpha), 0xC9, 0xD1, 0xD9));
-                c.drawPath(gho, p);
-            }
             // cast shadow on the mouth + the plate's extruded side wall
             c.save();
             c.translate(u * 0.012f, u * 0.016f);
@@ -1038,18 +1024,6 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setStrokeWidth(u * 0.0016f);
             pStroke.setColor(Color.argb((int) (200 * alpha), 0xF0, 0xC0, 0x8A));
             c.drawLine(t1x, t1y, t2x, t2y, pStroke);
-            // energy pulses ride the main trace — inward while
-            // locking, outward while opening
-            for (int pu = 0; pu < 2; pu++) {
-                float ph = (float) ((now * 0.00045 + i * 0.37 + pu * 0.5) % 1.0);
-                float f = domeClosed ? 1f - ph : ph;
-                float pux = t1x + (t2x - t1x) * f, puy = t1y + (t2y - t1y) * f;
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.argb((int) (80 * alpha), 0xFF, 0xC4, 0x7A));
-                c.drawCircle(pux, puy, u * 0.013f, p);
-                p.setColor(Color.argb((int) (230 * alpha), 0xFF, 0xE8, 0xC0));
-                c.drawCircle(pux, puy, u * 0.0055f, p);
-            }
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (230 * alpha), 0xC4, 0x7E, 0x4A));
             c.drawCircle(t1x, t1y, u * 0.0085f, p);
@@ -1224,7 +1198,7 @@ public class GearworksView extends View implements SensorEventListener {
         for (int k = 0; k < 6; k++) {
             double a = Math.toRadians(-60 + k * 60);
             float lx2 = cx + (float) Math.cos(a) * R * 1.115f, ly2 = cy + (float) Math.sin(a) * R * 1.115f;
-            int lc = anim ? ((int) (t * 2.4 + k) % 2 == 0 ? 0xFFB03A : 0x554422)
+            int lc = anim ? 0xFFB03A
                     : domeProg >= 0.995f ? 0xFF4030 : 0x37E08A;
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (235 * ba), Color.red(lc), Color.green(lc), Color.blue(lc)));
@@ -1848,21 +1822,6 @@ public class GearworksView extends View implements SensorEventListener {
         p.setShader(null);
     }
 
-    private void drawSweep(Canvas c, double t) {
-        double cyc = t % 11.0;
-        if (cyc > 1.6) return;
-        float prog = (float) (cyc / 1.6);
-        float x = -u * 0.4f + prog * (W + u * 0.8f);
-        c.save();
-        c.translate(x, 0);
-        c.rotate(18);
-        Shader sweep = new LinearGradient(-u * 0.16f, 0, u * 0.16f, 0,
-            new int[]{0x00FFFFFF, 0x10FFFFFF, 0x00FFFFFF}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
-        p.setShader(sweep); p.setStyle(Paint.Style.FILL);
-        c.drawRect(-u * 0.16f, -H * 0.3f, u * 0.16f, H * 1.3f, p);
-        p.setShader(null);
-        c.restore();
-    }
 
     private static int darken(int col, float f) {
         return Color.rgb((int) (Color.red(col) * f), (int) (Color.green(col) * f), (int) (Color.blue(col) * f));
@@ -2208,9 +2167,7 @@ public class GearworksView extends View implements SensorEventListener {
         // train's outer teeth (1.36 x ringR) must fit the width.
         float baseCy = H * 0.525f; // Jeff (v0.14.1): hub centre LOCKED to the plate recess centre — the same 0.525h the barrel gear sits on
         ringR = u * 0.365f * (0.78f + 0.22f * e);
-        // hologram flicker: a brief dip every ~2.7 seconds
-        float flick = (t % 2.7) < 0.055 ? 0.84f : 1f;
-        float ea = e * flick;
+        float ea = e; // Jeff v0.34: the 2.7s hologram dip is gone — no flicker
         // depth layers, far to near — each parallaxes against the others
         float gx = baseCx + shiftX(1.25f) + dxR, gy = baseCy + shiftY(1.25f);   // globe
         float rx = baseCx + shiftX(1.70f) + dxR, ry = baseCy + shiftY(1.70f);   // segment rings
