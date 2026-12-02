@@ -618,15 +618,8 @@ public class GearworksView extends View implements SensorEventListener {
     private void drawSeconds(Canvas c, double t) {
         float x = secCx + shiftX(0.85f), y = secCy + shiftY(0.85f);
         float r = module * 6f;
-        // Jeff (v0.14.1): the subdial was too dark to read — give it a
-        // real face: soft glow, dark warm disc, lighter inner field.
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb(70, 0xFF, 0xC4, 0x4D));
-        c.drawCircle(x, y, r * 1.85f, p);
-        p.setColor(0xF21E130A);
-        c.drawCircle(x, y, r * 1.45f, p);
-        p.setColor(0xFF3A2410);
-        c.drawCircle(x, y, r * 1.30f, p);
+        // Jeff (v0.17): mostly TRANSPARENT — no face at all, just the
+        // ring, the tick stamps and the hand over the bare plate.
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(module * 0.30f);
         pStroke.setColor(0xFF3A2E0C);
@@ -827,6 +820,22 @@ public class GearworksView extends View implements SensorEventListener {
         // card shadow
         p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
         c.drawRoundRect(cx - cardW / 2f, cy - cardH / 2f + cardH * 0.045f, cx + cardW / 2f, cy + cardH / 2f + cardH * 0.045f, cardW * 0.08f, cardW * 0.08f, p);
+        // Jeff (v0.17): the STACK — four more tiles under the face tile
+        // (5 high), each stepped down-right with its own lit edge, so
+        // the digit reads as a physical deck of copper cards.
+        for (int k = 4; k >= 1; k--) {
+            float ox = k * cardW * 0.014f, oy = k * cardH * 0.020f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(k % 2 == 0 ? 0xFF5A3418 : 0xFF6E3F1E);
+            c.drawRoundRect(cx - cardW / 2f + ox, cy - cardH / 2f + oy, cx + cardW / 2f + ox, cy + cardH / 2f + oy, cardW * 0.08f, cardW * 0.08f, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1f, cardH * 0.008f));
+            pStroke.setColor(0xFF2A1408);
+            c.drawRoundRect(cx - cardW / 2f + ox, cy - cardH / 2f + oy, cx + cardW / 2f + ox, cy + cardH / 2f + oy, cardW * 0.08f, cardW * 0.08f, pStroke);
+            pStroke.setColor(0xCCF7B98A);
+            c.drawLine(cx - cardW / 2f + ox + cardW * 0.08f, cy + cardH / 2f + oy - cardH * 0.006f,
+                       cx + cardW / 2f + ox - cardW * 0.08f, cy + cardH / 2f + oy - cardH * 0.006f, pStroke);
+        }
         // base halves: NEW top revealed, OLD bottom still in place
         drawHalf(c, cx, cy, flipCur[slot], true, 1f, 0f);
         drawHalf(c, cx, cy, anim ? flipPrev[slot] : flipCur[slot], false, 1f, 0f);
