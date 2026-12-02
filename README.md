@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.33 — the Machined pass
+
+The full sophistication pass Jeff approved. Surface: a
+screen-fixed light band the plates travel through, brushed
+grain, plate thickness and cast shadows, hex bolts, stamped
+slide arrows, engraved micro lettering, polished rails.
+Mechanism: a drive ring gear in the mouth that turns with
+the travel, hydraulic hoses bowing out to every piston, and
+locking clamps that swing over the plate edges last (and
+release first). Electronics: energy pulses flowing along
+the copper traces, light pipes that chase on as each plate
+seats, and a live status LCD set into one plate (DOME %,
+LOCK count, real battery). Motion: ghosts at mid-travel and
+a puff of dust shaken loose by the slam.
+
 ## v0.32 — the silo rebuild
 
 Jeff: the dome read as pizza slices. Rebuilt as a missile
