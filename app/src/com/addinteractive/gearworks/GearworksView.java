@@ -96,6 +96,13 @@ public class GearworksView extends View implements SensorEventListener {
     // hub telemetry (v0.8): real data only, refreshed ~1x/sec
     private int battPct = -1, ramPct = -1;
     private boolean battCharging = false;
+    // v0.30: live switch states + bank auto-scroll + panel gear notches
+    private boolean battSaver = false, nfcOn = false, dataSaverOn = false, autoBright = false;
+    private float swScroll = 0f;
+    private long swLastInteractMs = 0, swScrollMs = 0, swStateMs = 0;
+    private boolean bankDrag = false;
+    private boolean notchOn = false;
+    private float ntLx, ntLy, ntLr, ntRx, ntRy, ntRr;
     private String upStr = "", wifiStr = "";
     // v0.21 Control Hub state: storage, switch states, sliders, layout hits
     private int storagePct = -1, wifiDbm = 999;
@@ -832,8 +839,13 @@ public class GearworksView extends View implements SensorEventListener {
         float fTop = innerBot - fh;
         c.save();
         c.clipPath(glass);
-        int fCol = battPct <= 20 ? 0xFFE05252 : battPct <= 45 ? 0xFFF0A04B : 0xFF7FE0A8;
-        int fDeep = battPct <= 20 ? 0xFF8E2323 : battPct <= 45 ? 0xFF9C5A1E : 0xFF1E7A4C;
+        // Jeff v0.30: neon blue normally, bright green at full charge,
+        // red under 10%, orange in power saver — all highlighter-bright
+        int fCol, fDeep;
+        if (battSaver)       { fCol = 0xFFFFA62B; fDeep = 0xFFB85C00; }
+        else if (battPct <= 10)  { fCol = 0xFFFF4545; fDeep = 0xFFA31212; }
+        else if (battPct >= 100) { fCol = 0xFF4DFF88; fDeep = 0xFF0E9A44; }
+        else                     { fCol = 0xFF33C4FF; fDeep = 0xFF0B5FA5; }
         Shader fsh = new LinearGradient(0, fTop, 0, innerBot,
             new int[]{fCol, fDeep}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
         p.setShader(fsh);
@@ -846,6 +858,16 @@ public class GearworksView extends View implements SensorEventListener {
         fluid.close();
         c.drawPath(fluid, p);
         p.setShader(null);
+        // lit up: a halo stroke in the fluid colour + a hot core column
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(u * 0.011f);
+        pStroke.setColor(Color.argb(70, Color.red(fCol), Color.green(fCol), Color.blue(fCol)));
+        c.drawPath(fluid, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb(120, Math.min(255, Color.red(fCol) + 140),
+            Math.min(255, Color.green(fCol) + 140), Math.min(255, Color.blue(fCol) + 140)));
+        if (fh > w * 0.05f)
+            c.drawRoundRect(cx - hw * 0.22f, fTop + w * 0.03f, cx + hw * 0.02f, innerBot - w * 0.03f, w * 0.06f, w * 0.06f, p);
         float bubSpd = battCharging ? 0.055f : 0.028f;
         for (int i = 0; i < 8; i++) {
             float seed = i * 41.7f;
@@ -2589,12 +2611,33 @@ public class GearworksView extends View implements SensorEventListener {
 
     /** One holographic panel: hard dark body, glowing edges, anime
      *  corner brackets, a title strip with cycling status ticks. */
+    /** Jeff v0.30: a panel body SHAPED around the big side gears — a
+     *  circular bite is cut from each edge a gear overlaps, so the
+     *  panels look built with the gears, not in front of them. */
+    private Path panelPath(float x, float y, float w, float h, float inset) {
+        Path bp = new Path();
+        bp.addRect(x + inset, y + inset, x + w - inset, y + h - inset, Path.Direction.CW);
+        if (notchOn) {
+            float[][] gs = {{ntLx, ntLy, ntLr}, {ntRx, ntRy, ntRr}};
+            for (float[] g : gs) {
+                if (g[0] > x - g[2] && g[0] < x + w + g[2] && g[1] > y - g[2] && g[1] < y + h + g[2]) {
+                    Path circ = new Path();
+                    circ.addCircle(g[0], g[1], g[2], Path.Direction.CW);
+                    try { bp.op(circ, Path.Op.DIFFERENCE); } catch (Exception ignored) { }
+                }
+            }
+        }
+        return bp;
+    }
+
     private void drawPanel(Canvas c, float x, float y, float w, float h, String title,
                            int ar, int ag, int ab, float e, double t, boolean terminal) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (110 * e), 0, 0, 0));
         c.drawRect(x + u * 0.009f, y + u * 0.011f, x + w + u * 0.009f, y + h + u * 0.011f, p);
         p.setColor(Color.argb((int) (236 * e), 26, 17, 10));
+        Path body = notchOn ? panelPath(x, y, w, h, 0f) : null;
+        if (body != null) { c.save(); c.clipPath(body); }
         c.drawRect(x, y, x + w, y + h, p);
         // walnut grain: faint horizontal streaks
         p.setColor(Color.argb((int) (26 * e), 0, 0, 0));
@@ -2602,19 +2645,22 @@ public class GearworksView extends View implements SensorEventListener {
             float gy2 = y + h * gLine / 6f + (float) Math.sin(x * 0.01f + gLine * 2.7f) * u * 0.004f;
             c.drawRect(x + 3, gy2, x + w - 3, gy2 + Math.max(1f, u * 0.0016f), p);
         }
+        if (body != null) c.restore();
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0028f));
         pStroke.setColor(Color.argb((int) (235 * e), ar, ag, ab));
-        c.drawRect(x, y, x + w, y + h, pStroke);
+        if (body != null) c.drawPath(body, pStroke); else c.drawRect(x, y, x + w, y + h, pStroke);
         pStroke.setStrokeWidth(Math.max(1f, u * 0.0012f));
         pStroke.setColor(Color.argb((int) (55 * e), ar, ag, ab));
-        c.drawRect(x + u * 0.007f, y + u * 0.007f, x + w - u * 0.007f, y + h - u * 0.007f, pStroke);
+        if (body != null) c.drawPath(panelPath(x, y, w, h, u * 0.007f), pStroke);
+        else c.drawRect(x + u * 0.007f, y + u * 0.007f, x + w - u * 0.007f, y + h - u * 0.007f, pStroke);
         // corner brackets
         float bl = u * 0.034f;
         pStroke.setStrokeWidth(Math.max(2.2f, u * 0.0042f));
         pStroke.setColor(Color.argb((int) (245 * e), 0xF0, 0xC0, 0x8A));
         float[][] cn = {{x, y, 1, 1}, {x + w, y, -1, 1}, {x, y + h, 1, -1}, {x + w, y + h, -1, -1}};
         for (float[] k : cn) {
+            if (notchOn && (Math.hypot(k[0] - ntLx, k[1] - ntLy) < ntLr || Math.hypot(k[0] - ntRx, k[1] - ntRy) < ntRr)) continue;
             c.drawLine(k[0], k[1], k[0] + bl * k[2], k[1], pStroke);
             c.drawLine(k[0], k[1], k[0], k[1] + bl * k[3], pStroke);
             p.setStyle(Paint.Style.FILL);
@@ -2627,7 +2673,9 @@ public class GearworksView extends View implements SensorEventListener {
         float th = u * 0.052f;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (52 * e), ar, ag, ab));
+        if (body != null) { c.save(); c.clipPath(body); }
         c.drawRect(x + 2, y + 2, x + w - 2, y + th, p);
+        if (body != null) c.restore();
         p.setTypeface(android.graphics.Typeface.MONOSPACE);
         p.setTextAlign(Paint.Align.LEFT);
         p.setTextSize(u * 0.026f);
@@ -2653,8 +2701,8 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     // ================= v0.21: the Control Hub, rebuilt =================
-    private static final String[] SW_IDS = {"wifi", "bt", "torch", "air", "dnd", "loc", "rot", "hot"};
-    private static final String[] SW_LABELS = {"WI-FI", "BLUETOOTH", "TORCH", "AIRPLANE", "SILENCE", "LOCATION", "ROTATION", "HOTSPOT"};
+    private static final String[] SW_IDS = {"wifi", "bt", "torch", "air", "dnd", "loc", "rot", "hot", "pwr", "nfc", "data", "abr"};
+    private static final String[] SW_LABELS = {"WI-FI", "BLUETOOTH", "TORCH", "AIRPLANE", "SILENCE", "LOCATION", "ROTATION", "HOTSPOT", "POWER SAVER", "NFC", "DATA SAVER", "AUTO-BRIGHT"};
     private final float[] dialAnim = {0f, 0f, 0f, 0f};
 
     private void loadSwOrder() {
@@ -2666,11 +2714,27 @@ public class GearworksView extends View implements SensorEventListener {
             for (String s : saved.split(",")) if (!s.isEmpty()) swOrder.add(s);
         }
         if (swOrder.isEmpty()) for (String s : SW_IDS) swOrder.add(s);
+        for (String s2 : SW_IDS) if (!swOrder.contains(s2)) swOrder.add(s2);
     }
     private void persistSw() {
         StringBuilder sb = new StringBuilder();
         for (String s : swOrder) { if (sb.length() > 0) sb.append(','); sb.append(s); }
         prefs().edit().putString("hub_sw", sb.toString()).apply();
+    }
+    private void refreshSwitchStates() {
+        long now = SystemClock.uptimeMillis();
+        if (now - swStateMs < 1000) return;
+        swStateMs = now;
+        try { android.os.PowerManager pm = (android.os.PowerManager) getContext().getSystemService(Context.POWER_SERVICE);
+              battSaver = pm != null && pm.isPowerSaveMode(); } catch (Exception ignored) { }
+        try { android.nfc.NfcAdapter na = android.nfc.NfcAdapter.getDefaultAdapter(getContext());
+              nfcOn = na != null && na.isEnabled(); } catch (Exception ignored) { }
+        try { android.net.ConnectivityManager cm2 = (android.net.ConnectivityManager) getContext().getSystemService(Context.CONNECTIVITY_SERVICE);
+              dataSaverOn = cm2 != null && cm2.getRestrictBackgroundStatus()
+                  == android.net.ConnectivityManager.RESTRICT_BACKGROUND_STATUS_ENABLED; } catch (Exception ignored) { }
+        try { autoBright = Settings.System.getInt(getContext().getContentResolver(),
+                  Settings.System.SCREEN_BRIGHTNESS_MODE, 0)
+                  == Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC; } catch (Exception ignored) { }
     }
     private boolean swState(String id) {
         switch (id) {
@@ -2681,6 +2745,10 @@ public class GearworksView extends View implements SensorEventListener {
             case "dnd": return dndOn;
             case "loc": return locOn;
             case "rot": return rotLock;
+            case "pwr": return battSaver;
+            case "nfc": return nfcOn;
+            case "data": return dataSaverOn;
+            case "abr": return autoBright;
             default: return false;
         }
     }
@@ -2730,6 +2798,26 @@ public class GearworksView extends View implements SensorEventListener {
                         android.net.Uri.parse("package:" + getContext().getPackageName())));
                 } catch (Exception ex) { launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); }
                 break;
+            case "pwr":
+                try {
+                    Settings.Global.putInt(getContext().getContentResolver(), "low_power", battSaver ? 0 : 1);
+                    battSaver = !battSaver;
+                } catch (Exception ex) { launch(new Intent("android.settings.BATTERY_SAVER_SETTINGS")); }
+                break;
+            case "nfc": launch(new Intent(Settings.ACTION_NFC_SETTINGS)); break;
+            case "data": launch(new Intent("android.settings.DATA_SAVER_SETTINGS")); break;
+            case "abr":
+                try {
+                    if (Settings.System.canWrite(getContext())) {
+                        Settings.System.putInt(getContext().getContentResolver(),
+                            Settings.System.SCREEN_BRIGHTNESS_MODE,
+                            autoBright ? Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
+                                       : Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC);
+                        autoBright = !autoBright;
+                    } else launch(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        android.net.Uri.parse("package:" + getContext().getPackageName())));
+                } catch (Exception ex) { launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); }
+                break;
             case "hot": launch(new Intent("android.settings.TETHER_SETTINGS")); break;
         }
     }
@@ -2746,6 +2834,10 @@ public class GearworksView extends View implements SensorEventListener {
             case "dnd": launch(new Intent("android.settings.ZEN_MODE_SETTINGS")); break;
             case "loc": launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); break;
             case "rot": launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); break;
+            case "pwr": launch(new Intent("android.settings.BATTERY_SAVER_SETTINGS")); break;
+            case "nfc": launch(new Intent(Settings.ACTION_NFC_SETTINGS)); break;
+            case "data": launch(new Intent("android.settings.DATA_SAVER_SETTINGS")); break;
+            case "abr": launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); break;
             case "hot": launch(new Intent("android.settings.TETHER_SETTINGS")); break;
         }
     }
@@ -2974,6 +3066,47 @@ public class GearworksView extends View implements SensorEventListener {
                 c.drawPath(ah, p);
                 break;
             }
+            case "pwr": {
+                c.drawRoundRect(cx - s * 0.62f, cy - s * 0.34f, cx + s * 0.44f, cy + s * 0.34f, s * 0.08f, s * 0.08f, pStroke);
+                c.drawLine(cx + s * 0.58f, cy - s * 0.14f, cx + s * 0.58f, cy + s * 0.14f, pStroke);
+                c.drawRect(cx - s * 0.50f, cy - s * 0.22f, cx + s * 0.02f, cy + s * 0.22f, p);
+                Path leaf = new Path();
+                leaf.moveTo(cx - s * 0.10f, cy - s * 0.60f);
+                leaf.quadTo(cx + s * 0.44f, cy - s * 0.68f, cx + s * 0.40f, cy - s * 0.18f);
+                leaf.quadTo(cx + s * 0.00f, cy - s * 0.14f, cx - s * 0.10f, cy - s * 0.60f);
+                c.drawPath(leaf, pStroke);
+                break;
+            }
+            case "nfc":
+                for (int i = 0; i < 3; i++) {
+                    float rr = s * (0.30f + i * 0.24f);
+                    RectF ov = new RectF(cx - s * 0.52f - rr, cy - rr, cx - s * 0.52f + rr, cy + rr);
+                    c.drawArc(ov, -52f, 104f, false, pStroke);
+                }
+                c.drawCircle(cx - s * 0.52f, cy, s * 0.10f, p);
+                break;
+            case "data": {
+                c.drawLine(cx, cy - s * 0.62f, cx, cy + s * 0.14f, pStroke);
+                Path ah2 = new Path();
+                ah2.moveTo(cx - s * 0.30f, cy - s * 0.10f);
+                ah2.lineTo(cx + s * 0.30f, cy - s * 0.10f);
+                ah2.lineTo(cx, cy + s * 0.26f);
+                ah2.close();
+                c.drawPath(ah2, p);
+                c.drawLine(cx - s * 0.55f, cy + s * 0.30f, cx - s * 0.55f, cy + s * 0.54f, pStroke);
+                c.drawLine(cx + s * 0.55f, cy + s * 0.30f, cx + s * 0.55f, cy + s * 0.54f, pStroke);
+                c.drawLine(cx - s * 0.55f, cy + s * 0.54f, cx + s * 0.55f, cy + s * 0.54f, pStroke);
+                break;
+            }
+            case "abr":
+                c.drawCircle(cx, cy, s * 0.30f, pStroke);
+                for (int i = 0; i < 8; i++) {
+                    double a = Math.toRadians(i * 45);
+                    c.drawLine(cx + (float) Math.cos(a) * s * 0.45f, cy + (float) Math.sin(a) * s * 0.45f,
+                               cx + (float) Math.cos(a) * s * 0.64f, cy + (float) Math.sin(a) * s * 0.64f, pStroke);
+                }
+                c.drawCircle(cx, cy, s * 0.12f, p);
+                break;
             default: // hot: broadcast
                 c.drawCircle(cx, cy, s * 0.11f, p);
                 for (int sd = -1; sd <= 1; sd += 2) {
@@ -3947,6 +4080,7 @@ public class GearworksView extends View implements SensorEventListener {
     private void drawControlHub(Canvas c, float e, double t) {
         loadApps();
         refreshTelemetry();
+        refreshSwitchStates();
         loadSwOrder();
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (40 * e), 2, 4, 8));
@@ -3959,10 +4093,11 @@ public class GearworksView extends View implements SensorEventListener {
         float termH = u * 0.148f;
         // ---- panel stack layout (Jeff v0.22: separate panels, gears between) ----
         int swRows = Math.max(1, (swOrder.size() + 3) / 4);
+        int visRows = Math.min(2, swRows);
         boolean chipsRow = swEdit && swOrder.size() < SW_IDS.length;
         float cellH = u * 0.178f;
         float pDialH = pickMode ? 0 : u * 0.298f;
-        float pSwH = pickMode ? 0 : u * 0.080f + swRows * cellH + (chipsRow ? u * 0.060f : 0);
+        float pSwH = pickMode ? 0 : u * 0.080f + visRows * cellH + (chipsRow ? u * 0.060f : 0);
         float pSlH = pickMode ? 0 : u * 0.252f;
         float pWidH = pickMode ? 0 : u * 0.330f;
         float pAppsH = areaH - termH - gap - (pickMode ? 0 : pDialH + pSwH + pSlH + pWidH + 4 * gap);
@@ -3983,6 +4118,17 @@ public class GearworksView extends View implements SensorEventListener {
             drawTopArm(c, hubMainX + u * 0.055f, hubMainY, e, armOut);
             drawTopArm(c, hubMainX + hubMainW - u * 0.055f, hubMainY, e, armOut);
         }
+        // Jeff v0.30: the big side gears — the right one large (his red
+        // loop), the left one smaller (his blue loop), centred on the
+        // stack. Drawn BEHIND the panels and the drawers; the panel
+        // bodies are cut around them, so half a gear shows at each side
+        float stackH = (termY + termH) - pDialY;
+        ntLx = hubMainX - u * 0.030f; ntRx = hubMainX + hubMainW + u * 0.030f;
+        ntLy = ntRy = pDialY + stackH * 0.44f;
+        ntLr = u * 0.148f; ntRr = u * 0.254f;
+        notchOn = true;
+        drawBrassGear(c, ntLx, ntLy, u * 0.115f, t * 9 + hp * 240, e);
+        drawBrassGear(c, ntRx, ntRy, u * 0.205f, -(t * 7 + hp * 200), e);
         float innerX = hubMainX + u * 0.024f, innerW = hubMainW - u * 0.048f;
         boolean panelsVis = termProg < 0.55f;
         swHits.clear(); swHitIds.clear(); swAddHits.clear(); swAddIds.clear();
@@ -4011,12 +4157,29 @@ public class GearworksView extends View implements SensorEventListener {
             float cellW = innerW / 4f;
             float gridY = pSwY + u * 0.066f;
             long nowMs = SystemClock.uptimeMillis();
+            // Jeff v0.30: with more switches than fit, the bank slowly
+            // scrolls through them all when idle; a touch pauses the
+            // drift for a few seconds and a drag scrolls by hand
+            float contentH = swRows * cellH, visH = visRows * cellH;
+            if (!swEdit && swRows > visRows) {
+                float dt = Math.min(60f, nowMs - swScrollMs);
+                swScrollMs = nowMs;
+                if (nowMs - swLastInteractMs > 3000) {
+                    swScroll += dt * u * 0.000022f;
+                    if (swScroll >= contentH) swScroll -= contentH;
+                }
+            } else swScrollMs = nowMs;
+            c.save();
+            c.clipRect(innerX - u * 0.004f, gridY - u * 0.004f, innerX + innerW + u * 0.004f, gridY + visH + u * 0.004f);
             for (int i = 0; i < swOrder.size(); i++) {
                 String id = swOrder.get(i);
                 int col = i % 4, row = i / 4;
-                float cxp = innerX + col * cellW, cyp = gridY + row * cellH;
+                float cxp = innerX + col * cellW;
                 boolean on = swState(id);
                 float wob = swEdit ? (float) Math.sin(nowMs * 0.02 + i * 1.7) * 1.6f : 0f;
+                for (int copy = 0; copy < 2; copy++) {
+                    float cyp = gridY + row * cellH - swScroll + copy * contentH;
+                    if (cyp + cellH < gridY - u * 0.004f || cyp > gridY + visH + u * 0.004f) continue;
                 c.save();
                 c.translate(cxp + cellW / 2f, cyp + cellH / 2f);
                 c.rotate(wob);
@@ -4052,12 +4215,14 @@ public class GearworksView extends View implements SensorEventListener {
                     c.drawLine(cellW - u * 0.024f - xr, u * 0.024f + xr, cellW - u * 0.024f + xr, u * 0.024f - xr, pStroke);
                 }
                 c.restore();
-                if (hubProg > 0.5f) {
+                if (hubProg > 0.5f && cyp >= gridY - 1f && cyp + cellH <= gridY + visH + 1f) {
                     swHits.add(new float[]{cxp, cyp, cxp + cellW, cyp + cellH});
                     swHitIds.add(id);
                 }
+                }
             }
-            float bankBot = gridY + swRows * cellH;
+            c.restore();
+            float bankBot = gridY + visRows * cellH;
             if (chipsRow) {
                 float chipY = bankBot + u * 0.008f, chipX = innerX;
                 p.setTextAlign(Paint.Align.LEFT);
@@ -4191,13 +4356,10 @@ public class GearworksView extends View implements SensorEventListener {
         } // panelsVis (apps)
         // ============ PANEL 5: terminal strip ============
         drawTerminal(c, e, t, hubMainX, termY, hubMainW, termH, top, areaH);
-        // blend gears: meshing pairs on both screen edges spin up with
-        // the deployment, tying the panel stack into the phone's frame
-        float midY = hubMainY + hubMainH * 0.5f;
-        drawBrassGear(c, u * 0.026f, midY, u * 0.020f, hp * 540 + t * 12, e);
-        drawBrassGear(c, W - u * 0.026f, midY, u * 0.020f, -(hp * 540 + t * 12), e);
-        drawBrassGear(c, u * 0.026f, midY + u * 0.050f, u * 0.014f, -(hp * 720 + t * 17), e);
-        drawBrassGear(c, W - u * 0.026f, midY + u * 0.050f, u * 0.014f, hp * 720 + t * 17, e);
+        // v0.30: the small blend gears are gone — the big side gears
+        // (drawn behind the stack, above) replaced them. Notches end
+        // here: the drawers slide OVER the gears, windows stay square
+        notchOn = false;
         drawHubDrawers(c, e, t);
         // v0.27: terminal windows + FX ride on top of everything
         if (termProg > 0.02f || !termWins.isEmpty()) drawTermWins(c, e, t);
@@ -4452,6 +4614,9 @@ public class GearworksView extends View implements SensorEventListener {
                         applySlider(1, (x - (volHit[0] + u * 0.02f)) / (volHit[2] - volHit[0] - u * 0.04f));
                     }
                 }
+                bankDrag = hubOpen && !pickMode && swBankW > 0 && x >= swBankX && x <= swBankX + swBankW
+                        && y >= swBankY && y <= swBankY + swBankH;
+                if (bankDrag) swLastInteractMs = SystemClock.uptimeMillis();
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (winDrag != null) {
@@ -4465,7 +4630,15 @@ public class GearworksView extends View implements SensorEventListener {
                 } else if (hubOpen && uiProg > 0.5f && drawerProgL < 0.3f && drawerProgR < 0.3f) {
                     float dy = y - lastTouchY;
                     if (Math.abs(y - downY) > u * 0.02f) dragging = true;
-                    if (dragging) gridScroll = clamp(gridScroll - dy, 0f, maxGridScroll());
+                    if (bankDrag) {
+                        swLastInteractMs = SystemClock.uptimeMillis();
+                        if (dragging) {
+                            float contentH = Math.max(1, (swOrder.size() + 3) / 4) * (u * 0.178f);
+                            swScroll -= dy;
+                            while (swScroll < 0) swScroll += contentH;
+                            while (swScroll >= contentH) swScroll -= contentH;
+                        }
+                    } else if (dragging) gridScroll = clamp(gridScroll - dy, 0f, maxGridScroll());
                     lastTouchY = y;
                 } else if (uiOpen && uiProg > 0.5f) {
                     float dx = x - lastTouchX, dy2 = y - lastTouchY;

@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.30 — lit battery, full switchboard, gears in the walls
+
+The transistor battery runs Jeff's colours, all lit up like
+highlighter: neon blue normally, bright green at 100%, red
+under 10%, orange in power saver. The switch bank now holds
+all twelve switches — power saver, NFC, data saver and
+auto-bright join the original eight — and slowly scrolls
+through them when idle (touch pauses it, drag scrolls).
+And the hub's side gears grew: a big one on the right, a
+smaller one on the left, sitting behind the drawers with
+the window panels themselves curved around them — shaped
+to fit the gears, not laid over them.
+
 ## v0.29 — the showman's terminal
 
 Opening the terminal now types in a README crowned with 3D
