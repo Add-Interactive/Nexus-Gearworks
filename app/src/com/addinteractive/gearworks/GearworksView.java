@@ -730,10 +730,33 @@ public class GearworksView extends View implements SensorEventListener {
         float top = H * 0.700f, bot = H * 0.852f;
         float w = u * 0.092f, hw = w / 2f;
         float glassTop = top + w * 0.42f;
+        // Jeff (v0.19.2): copper connections into the background —
+        // board traces out of the top cap and the collar, each ending
+        // in a solder pad with a via, like the part is wired in.
+        float[][] traces = {
+            {cx + hw * 1.05f, glassTop + w * 0.05f, W * 0.972f, glassTop + w * 0.05f, W * 0.972f, H * 0.800f},
+            {cx - hw * 1.12f, bot + w * 0.26f, W * 0.818f, bot + w * 0.26f, W * 0.818f, H * 0.872f},
+            {cx, bot + w * 0.52f + w * 0.34f, cx, H * 0.912f, W * 0.845f, H * 0.912f},
+        };
+        for (float[] tr : traces) {
+            Path tp = new Path();
+            tp.moveTo(tr[0], tr[1]); tp.lineTo(tr[2], tr[3]); tp.lineTo(tr[4], tr[5]);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(u * 0.0095f); pStroke.setColor(0xFF2A1608);
+            c.drawPath(tp, pStroke);
+            pStroke.setStrokeWidth(u * 0.0058f); pStroke.setColor(0xFFC47E4A);
+            c.drawPath(tp, pStroke);
+            pStroke.setStrokeWidth(u * 0.0018f); pStroke.setColor(0xFFF0C08A);
+            c.drawPath(tp, pStroke);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFFC47E4A);
+            c.drawCircle(tr[4], tr[5], u * 0.0095f, p);
+            p.setColor(0xFF2A1608);
+            c.drawCircle(tr[4], tr[5], u * 0.0042f, p);
+        }
         for (int i = 0; i < 3; i++) {
             float ph = ((now * (battCharging ? 0.00022f : 0.00011f)) + i * 0.37f) % 1f;
             float sx = cx + (float) Math.sin(ph * 9f + i * 2.1f) * w * 0.16f;
-            float sy = top - ph * u * 0.075f;
+            float sy = top - w * 0.17f - ph * u * 0.070f;
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (52 * (1f - ph)), 0xE8, 0xEC, 0xF0));
             c.drawCircle(sx, sy, w * (0.10f + ph * 0.20f), p);
@@ -814,6 +837,40 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0022f));
         pStroke.setColor(0xC8CFE0EA);
         c.drawPath(glass, pStroke);
+        // Jeff (v0.19.2): COPPER CAPS on both ends, shaped to the glass —
+        // a dome cap wrapping the top curve and a matching foot cap.
+        Shader capSh = new LinearGradient(0, top - w * 0.08f, 0, glassTop + w * 0.14f,
+            new int[]{0xFFF7CD9E, 0xFFCE7F47, 0xFF8A4B26}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+        Path capT = new Path();
+        capT.moveTo(cx - hw * 1.10f, glassTop + w * 0.14f);
+        capT.lineTo(cx - hw * 1.10f, glassTop);
+        capT.quadTo(cx - hw * 1.10f, top - w * 0.08f, cx, top - w * 0.08f);
+        capT.quadTo(cx + hw * 1.10f, top - w * 0.08f, cx + hw * 1.10f, glassTop);
+        capT.lineTo(cx + hw * 1.10f, glassTop + w * 0.14f);
+        capT.close();
+        p.setStyle(Paint.Style.FILL); p.setShader(capSh);
+        c.drawPath(capT, p);
+        p.setShader(null);
+        pStroke.setColor(0xFF2A1408);
+        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0018f));
+        c.drawPath(capT, pStroke);
+        pStroke.setColor(0xFFFFE3C2);
+        c.drawLine(cx - hw * 1.02f, glassTop + w * 0.10f, cx + hw * 1.02f, glassTop + w * 0.10f, pStroke);
+        // vent chimney on the cap (the steam's way out)
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF8A4B26);
+        c.drawRoundRect(cx - w * 0.09f, top - w * 0.20f, cx + w * 0.09f, top - w * 0.04f, w * 0.04f, w * 0.04f, p);
+        pStroke.setColor(0xFF2A1408);
+        c.drawRoundRect(cx - w * 0.09f, top - w * 0.20f, cx + w * 0.09f, top - w * 0.04f, w * 0.04f, w * 0.04f, pStroke);
+        // foot cap
+        Shader capB = new LinearGradient(0, bot - w * 0.12f, 0, bot + w * 0.03f,
+            new int[]{0xFF8A4B26, 0xFFCE7F47, 0xFFF2C49B}, new float[]{0f, 0.5f, 1f}, Shader.TileMode.CLAMP);
+        p.setStyle(Paint.Style.FILL); p.setShader(capB);
+        c.drawRoundRect(cx - hw * 1.10f, bot - w * 0.12f, cx + hw * 1.10f, bot + w * 0.03f, w * 0.06f, w * 0.06f, p);
+        p.setShader(null);
+        pStroke.setColor(0xFF2A1408);
+        c.drawRoundRect(cx - hw * 1.10f, bot - w * 0.12f, cx + hw * 1.10f, bot + w * 0.03f, w * 0.06f, w * 0.06f, pStroke);
+        pStroke.setColor(0xFFFFE3C2);
+        c.drawLine(cx - hw * 1.02f, bot - w * 0.09f, cx + hw * 1.02f, bot - w * 0.09f, pStroke);
         p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(android.graphics.Typeface.MONOSPACE);
         p.setTextSize(w * 0.20f);
