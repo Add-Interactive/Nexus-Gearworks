@@ -109,6 +109,10 @@ public class GearworksView extends View implements SensorEventListener {
     private final ArrayList<float[]> swAddHits = new ArrayList<>();
     private final ArrayList<String> swAddIds = new ArrayList<>();
     private float[] brightHit = null, volHit = null;
+    // v0.26: the WIDGET panel — a real Android widget hosted by the Activity
+    private float widX = 0, widY = 0, widW = 0, widH = 0;
+    private boolean widgetPresent = false, widShown = false;
+    public void setWidgetPresent(boolean present) { widgetPresent = present; }
     private float swBankX = 0, swBankY = 0, swBankW = 0, swBankH = 0;
     private int dragSlider = -1;
     private final ArrayList<float[]> drHitsL = new ArrayList<>();
@@ -1482,6 +1486,10 @@ public class GearworksView extends View implements SensorEventListener {
             if (hubProg < 0.98f) drawRing(c, e * (1f - hubProg), t);
             drawControlHub(c, e * hubProg, t);
         } else {
+            if (widShown && getContext() instanceof MainActivity) {
+                ((MainActivity) getContext()).layoutWidgetPanel(0, 0, 0, 0, false);
+                widShown = false;
+            }
             drawRing(c, e, t);
         }
     }
@@ -2989,11 +2997,13 @@ public class GearworksView extends View implements SensorEventListener {
         float pDialH = pickMode ? 0 : u * 0.298f;
         float pSwH = pickMode ? 0 : u * 0.080f + swRows * cellH + (chipsRow ? u * 0.060f : 0);
         float pSlH = pickMode ? 0 : u * 0.252f;
-        float pAppsH = areaH - termH - gap - (pickMode ? 0 : pDialH + pSwH + pSlH + 3 * gap);
+        float pWidH = pickMode ? 0 : u * 0.330f;
+        float pAppsH = areaH - termH - gap - (pickMode ? 0 : pDialH + pSwH + pSlH + pWidH + 4 * gap);
         float pDialY = top - drop;
         float pSwY = pDialY + pDialH + (pickMode ? 0 : gap);
         float pSlY = pSwY + pSwH + (pickMode ? 0 : gap);
-        float pAppsY = pickMode ? pDialY : pSlY + pSlH + gap;
+        float pWidY = pickMode ? pDialY : pSlY + pSlH + gap;
+        float pAppsY = pickMode ? pDialY : pWidY + pWidH + gap;
         float pAppsBot = pAppsY + pAppsH;
         float termY = pAppsBot + gap;
         hubMainX = mx; hubMainY = pDialY; hubMainW = W - 2 * mx; hubMainH = pAppsBot - pDialY;
@@ -3142,7 +3152,37 @@ public class GearworksView extends View implements SensorEventListener {
             p.setTypeface(android.graphics.Typeface.DEFAULT);
             drawGapGears(c, hubMainX, hubMainW, pSlY + pSlH + gap / 2f, e, t);
         }
-        // ============ PANEL 4: all apps ============
+        // ============ PANEL 4: the widget ============
+        if (!pickMode) {
+            drawPanel(c, hubMainX, pWidY, hubMainW, pWidH,
+                widgetPresent ? "WIDGET // HOLD TITLE TO REMOVE" : "WIDGET", 0xC7, 0x9A, 0x55, e, t, false);
+            drawPanelGears(c, hubMainX, pWidY, hubMainW, pWidH, e, t);
+            widX = hubMainX; widY = pWidY; widW = hubMainW; widH = pWidH;
+            if (!widgetPresent) {
+                p.setStyle(Paint.Style.FILL);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextSize(u * 0.026f);
+                p.setColor(Color.argb((int) (200 * e), 0xF0, 0xC0, 0x8A));
+                c.drawText("+ ADD A WIDGET", hubMainX + hubMainW / 2f, pWidY + pWidH * 0.52f, p);
+                p.setTextSize(u * 0.020f);
+                p.setColor(Color.argb((int) (150 * e), 0xF0, 0xE2, 0xC8));
+                c.drawText("clock, weather, music — any widget, live in the hub", hubMainX + hubMainW / 2f, pWidY + pWidH * 0.52f + u * 0.036f, p);
+                p.setTypeface(android.graphics.Typeface.DEFAULT);
+                p.setTextAlign(Paint.Align.LEFT);
+            }
+            drawGapGears(c, hubMainX, hubMainW, pWidY + pWidH + gap / 2f, e, t);
+        }
+        // sync the real widget view to its panel (hidden while pickMode)
+        if (getContext() instanceof MainActivity) {
+            boolean show = !pickMode && hubProg > 0.5f;
+            if (show != widShown || show) {
+                ((MainActivity) getContext()).layoutWidgetPanel(
+                    innerX, pWidY + u * 0.056f, innerW, pWidH - u * 0.070f, show && widgetPresent);
+                widShown = show;
+            }
+        }
+        // ============ PANEL 5: all apps ============
         drawPanel(c, hubMainX, pAppsY, hubMainW, pAppsH,
             pickMode ? "PICK // ADD TO SPHERE" : "ALL APPS", 0xC7, 0x9A, 0x55, e, t, false);
         drawPanelGears(c, hubMainX, pAppsY, hubMainW, pAppsH, e, t);
@@ -3545,6 +3585,18 @@ public class GearworksView extends View implements SensorEventListener {
                             if (!pickMode && now - downTimeMs > 550 && x >= swBankX && x <= swBankX + swBankW
                                     && y >= swBankY && y <= swBankY + swBankH) {
                                 swEdit = !swEdit;
+                                return true;
+                            }
+                            // v0.26: the widget panel — tap to add a widget;
+                            // long-press its title strip to remove it
+                            if (!pickMode && widW > 0 && x >= widX && x <= widX + widW
+                                    && y >= widY && y <= widY + widH
+                                    && getContext() instanceof MainActivity) {
+                                if (now - downTimeMs > 550 && widgetPresent && y <= widY + u * 0.052f) {
+                                    ((MainActivity) getContext()).removeWidget();
+                                } else if (!widgetPresent) {
+                                    ((MainActivity) getContext()).pickWidget();
+                                }
                                 return true;
                             }
                             // close X in the Main title strip

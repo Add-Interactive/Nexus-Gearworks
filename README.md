@@ -5,6 +5,18 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.26 — widgets, hosted for real
+
+The Control Hub gains a sixth panel: WIDGET. It hosts a
+REAL Android widget the way real launchers do — AppWidgetHost
+in the Activity, the system widget picker to choose, the
+configure screen when the widget has one, and the choice
+persists across restarts. The canvas panel and the live
+widget view track each other every frame as the hub deploys.
+Tap the empty panel to add; long-press the panel's title
+strip to remove. One widget for now — clock, weather, music,
+whatever you pick.
+
 ## v0.25 — make it actually work like a home app
 
 Set as Home, fixed properly: the request now goes through
