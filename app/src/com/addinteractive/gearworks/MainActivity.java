@@ -67,6 +67,19 @@ public class MainActivity extends Activity {
             }
             public void afterTextChanged(android.text.Editable s) { }
         });
+        // Jeff v0.28: the keyboard opens ONLY when the user taps into
+        // the input strip — expanding the terminal never steals focus
+        termEdit.setOnClickListener(v -> {
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (imm != null) imm.showSoftInput(termEdit, InputMethodManager.SHOW_IMPLICIT);
+        });
+        // measure the keyboard so the view can float the terminal above it
+        getWindow().getDecorView().getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            android.graphics.Rect r = new android.graphics.Rect();
+            getWindow().getDecorView().getWindowVisibleDisplayFrame(r);
+            int kb = getWindow().getDecorView().getHeight() - r.bottom;
+            if (view != null) view.setKeyboardH(kb > 120 ? kb : 0);
+        });
         termEdit.setOnEditorActionListener((v, actionId, ev) -> {
             if (view != null) view.termSubmit();
             termEdit.setText("");
@@ -113,12 +126,10 @@ public class MainActivity extends Activity {
         if (show != termShown) {
             termShown = show;
             termEdit.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
-            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
-            if (show) {
-                termEdit.requestFocus();
-                if (imm != null) imm.showSoftInput(termEdit, InputMethodManager.SHOW_IMPLICIT);
-            } else {
+            if (!show) {
+                InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
                 if (imm != null) imm.hideSoftInputFromWindow(termEdit.getWindowToken(), 0);
+                termEdit.clearFocus();
                 termEdit.setText("");
             }
         }

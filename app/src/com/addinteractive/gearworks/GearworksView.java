@@ -3038,6 +3038,8 @@ public class GearworksView extends View implements SensorEventListener {
     private float termProg = 0f;
     private float termX = 0, termY = 0, termW = 0, termH = 0;
     private boolean termEditShown = false;
+    private float kbH = 0f; // live keyboard height from the Activity
+    public void setKeyboardH(float px) { kbH = px; }
     private static final int TC_DEF = 0xA7F3D0, TC_CMD = 0xFFC44D, TC_ERR = 0xFF8A7A, TC_HDR = 0xF0C08A, TC_DIM = 0x9DB8AC;
 
     private static class TermWin {
@@ -3239,7 +3241,10 @@ public class GearworksView extends View implements SensorEventListener {
     private void drawTerminal(Canvas c, float e, double t, float sx, float sy, float sw, float sh,
                               float stackTop, float stackH) {
         float ep = 1f - (float) Math.pow(1f - termProg, 3);
-        float fx = sx, fy = sy + (stackTop - sy) * ep, fw = sw, fh = sh + (stackH - sh) * ep;
+        // Jeff v0.28: when the keyboard is up, the terminal floats
+        // above it — its bottom edge rides the top of the keyboard
+        float fullH = kbH > 0 ? Math.max(u * 0.30f, (H - kbH - u * 0.008f) - stackTop) : stackH;
+        float fx = sx, fy = sy + (stackTop - sy) * ep, fw = sw, fh = sh + (fullH - sh) * ep;
         termX = fx; termY = fy; termW = fw; termH = fh;
         drawPanel(c, fx, fy, fw, fh, termExpanded ? "TERMINAL // COMMAND LINE" : "TERMINAL // LIVE",
             0x2D, 0xD4, 0xBF, e, t, true);

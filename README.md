@@ -5,6 +5,14 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.28 — terminal floats, keyboard on tap only
+
+Two fixes from the phone: the expanded terminal now FLOATS
+above the keyboard (the Activity measures the real keyboard
+height and the panel's bottom edge rides on top of it), and
+expanding the terminal no longer steals focus — the keyboard
+opens only when you tap into the input strip itself.
+
 ## v0.27 — the terminal
 
 The hub's terminal strip is now a real command line. Tap it
