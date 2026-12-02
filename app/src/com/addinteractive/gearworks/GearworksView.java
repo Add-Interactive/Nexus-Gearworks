@@ -784,7 +784,9 @@ public class GearworksView extends View implements SensorEventListener {
         float wDow = cardW * 1.02f, wNum = cardW * 0.56f;
         float rowW = wDow + wNum + wNum + 2 * mGap;
         float mCy = H * 0.945f;
-        float mx = W * 0.5f - rowW / 2f;
+        // Jeff (v0.18.1): right-aligned — the stack's right edge sits
+        // ~20px off the screen edge (36px inset incl. the stack step)
+        float mx = W - rowW - u * 0.033f;
         drawMiniTile(c, mx + wDow / 2f, mCy, wDow, mH, dow); mx += wDow + mGap;
         drawMiniTile(c, mx + wNum / 2f, mCy, wNum, mH, mon); mx += wNum + mGap;
         drawMiniTile(c, mx + wNum / 2f, mCy, wNum, mH, day);
