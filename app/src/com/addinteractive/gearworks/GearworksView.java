@@ -111,6 +111,10 @@ public class GearworksView extends View implements SensorEventListener {
     private float[] brightHit = null, volHit = null;
     private float swBankX = 0, swBankY = 0, swBankW = 0, swBankH = 0;
     private int dragSlider = -1;
+    private final ArrayList<float[]> drHitsL = new ArrayList<>();
+    private final ArrayList<Integer> drIdxL = new ArrayList<>();
+    private final ArrayList<float[]> drHitsR = new ArrayList<>();
+    private final ArrayList<Integer> drIdxR = new ArrayList<>();
     private long teleMs = 0;
     private long downTimeMs = 0;
     private boolean longPressFired = false;
@@ -143,7 +147,7 @@ public class GearworksView extends View implements SensorEventListener {
     private float drawerProgL = 0f, drawerProgR = 0f;
     private long hubOpenMs = 0;
     private float hubMainX, hubMainY, hubMainW, hubMainH, hubTermY, hubTermH;
-    private static class DrawerApp { String label; Intent launch; }
+    private static class DrawerApp { String label; Intent launch; Bitmap bmp; }
     private final java.util.List<DrawerApp> drawerApps = new ArrayList<>();
     private static final String[][] SYS_LINKS = {
         {"Settings Home", Settings.ACTION_SETTINGS},
@@ -2509,6 +2513,7 @@ public class GearworksView extends View implements SensorEventListener {
                 DrawerApp da = new DrawerApp();
                 da.label = String.valueOf(ri.loadLabel(pm));
                 da.launch = s.launch;
+                da.bmp = s.bmp;
                 drawerApps.add(da);
                 if (drawerApps.size() >= 12) break;
             }
@@ -2901,6 +2906,29 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTypeface(android.graphics.Typeface.DEFAULT);
     }
 
+    /** Small gears turning in a panel's four corners. */
+    private void drawPanelGears(Canvas c, float x, float y, float w, float h, float e, double t) {
+        float r = u * 0.0155f, in = u * 0.026f;
+        drawBrassGear(c, x + in, y + in, r, t * 34, e);
+        drawBrassGear(c, x + w - in, y + in, r, -t * 34, e);
+        drawBrassGear(c, x + in, y + h - in, r, -t * 34, e);
+        drawBrassGear(c, x + w - in, y + h - in, r, t * 34, e);
+    }
+
+    /** A meshing gear pair + end pinions riding in a gap between panels. */
+    private void drawGapGears(Canvas c, float x, float w, float gapCy, float e, double t) {
+        float cxm = x + w / 2f;
+        drawBrassGear(c, cxm - u * 0.020f, gapCy, u * 0.0215f, t * 30, e);
+        drawBrassGear(c, cxm + u * 0.016f, gapCy, u * 0.0155f, -t * 42, e);
+        drawBrassGear(c, x + u * 0.030f, gapCy, u * 0.0105f, -t * 48, e);
+        drawBrassGear(c, x + w - u * 0.030f, gapCy, u * 0.0105f, t * 48, e);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0014f));
+        pStroke.setColor(Color.argb((int) (110 * e), 0xC7, 0x9A, 0x55));
+        c.drawLine(x + u * 0.048f, gapCy, cxm - u * 0.048f, gapCy, pStroke);
+        c.drawLine(cxm + u * 0.040f, gapCy, x + w - u * 0.048f, gapCy, pStroke);
+    }
+
     private void drawControlHub(Canvas c, float e, double t) {
         loadApps();
         refreshTelemetry();
@@ -2912,10 +2940,24 @@ public class GearworksView extends View implements SensorEventListener {
         float drop = (1f - hp) * H * 0.62f;
         float armOut = hp < 0.88f ? 0f : (hp - 0.88f) / 0.12f;
         float mx = u * 0.055f, top = H * 0.045f, areaH = H * 0.905f;
-        float mainH = areaH * 0.815f, gap = H * 0.014f;
-        float termH = areaH - mainH - gap;
-        hubMainX = mx; hubMainY = top - drop; hubMainW = W - 2 * mx; hubMainH = mainH;
-        hubTermY = top + mainH + gap - drop; hubTermH = termH;
+        float gap = u * 0.036f;
+        float termH = u * 0.148f;
+        // ---- panel stack layout (Jeff v0.22: separate panels, gears between) ----
+        int swRows = Math.max(1, (swOrder.size() + 3) / 4);
+        boolean chipsRow = swEdit && swOrder.size() < SW_IDS.length;
+        float cellH = u * 0.178f;
+        float pDialH = pickMode ? 0 : u * 0.298f;
+        float pSwH = pickMode ? 0 : u * 0.080f + swRows * cellH + (chipsRow ? u * 0.060f : 0);
+        float pSlH = pickMode ? 0 : u * 0.252f;
+        float pAppsH = areaH - termH - gap - (pickMode ? 0 : pDialH + pSwH + pSlH + 3 * gap);
+        float pDialY = top - drop;
+        float pSwY = pDialY + pDialH + (pickMode ? 0 : gap);
+        float pSlY = pSwY + pSwH + (pickMode ? 0 : gap);
+        float pAppsY = pickMode ? pDialY : pSlY + pSlH + gap;
+        float pAppsBot = pAppsY + pAppsH;
+        float termY = pAppsBot + gap;
+        hubMainX = mx; hubMainY = pDialY; hubMainW = W - 2 * mx; hubMainH = pAppsBot - pDialY;
+        hubTermY = termY; hubTermH = termH;
         // entrance machinery: gears turning on the top edge + arms
         drawBrassGear(c, -u * 0.014f, -u * 0.014f, u * 0.105f, hp * 300 + t * 14, e);
         drawBrassGear(c, W + u * 0.014f, -u * 0.014f, u * 0.086f, -(hp * 260 + t * 11), e);
@@ -2924,18 +2966,15 @@ public class GearworksView extends View implements SensorEventListener {
             drawTopArm(c, hubMainX + u * 0.055f, hubMainY, e, armOut);
             drawTopArm(c, hubMainX + hubMainW - u * 0.055f, hubMainY, e, armOut);
         }
-        drawPanel(c, hubMainX, hubMainY, hubMainW, hubMainH,
-            pickMode ? "PICK // ADD TO SPHERE" : "MAIN // CONTROL HUB", 0xC7, 0x9A, 0x55, e, t, false);
         float innerX = hubMainX + u * 0.024f, innerW = hubMainW - u * 0.048f;
-        float iy = hubMainY + u * 0.052f + u * 0.016f;
-        float innerBot = hubMainY + hubMainH - u * 0.018f;
         swHits.clear(); swHitIds.clear(); swAddHits.clear(); swAddIds.clear();
         brightHit = null; volHit = null;
         if (!pickMode) {
-            // ---- at a glance: four dials ----
-            sectionTitle(c, innerX, iy + u * 0.020f, "SHIP'S SYSTEMS", e);
+            // ============ PANEL 1: the dials ============
+            drawPanel(c, hubMainX, pDialY, hubMainW, pDialH, "SHIP'S SYSTEMS", 0xC7, 0x9A, 0x55, e, t, false);
+            drawPanelGears(c, hubMainX, pDialY, hubMainW, pDialH, e, t);
             float dialR = u * 0.080f, colW = innerW / 4f;
-            float dialCy = iy + u * 0.034f + dialR;
+            float dialCy = pDialY + u * 0.076f + dialR;
             float wifiPct = !wifiOn ? 0f : wifiDbm <= -127 || wifiDbm >= 0 ? 55f
                 : clamp((wifiDbm + 95f) / 50f * 100f, 4f, 100f);
             drawDial(c, 0, innerX + colW * 0.5f, dialCy, dialR, battPct >= 0 ? battPct : 0,
@@ -2946,11 +2985,13 @@ public class GearworksView extends View implements SensorEventListener {
                 "STORAGE", storagePct >= 0 ? storagePct + "%" : "--", e);
             drawDial(c, 3, innerX + colW * 3.5f, dialCy, dialR, wifiPct,
                 "WI-FI", !wifiOn ? "OFF" : wifiDbm <= -127 || wifiDbm >= 0 ? "ON" : wifiDbm + "dBm", e);
-            // ---- the switch bank ----
-            float bankY = dialCy + dialR * 1.62f + u * 0.030f;
-            sectionTitle(c, innerX, bankY, swEdit ? "SWITCHES // CUSTOMISING — TAP X TO HIDE" : "SWITCHES", e);
-            float cellW = innerW / 4f, cellH = u * 0.178f;
-            float gridY = bankY + u * 0.014f;
+            drawGapGears(c, hubMainX, hubMainW, pDialY + pDialH + gap / 2f, e, t);
+            // ============ PANEL 2: the switch bank ============
+            drawPanel(c, hubMainX, pSwY, hubMainW, pSwH,
+                swEdit ? "SWITCHES // CUSTOMISING" : "SWITCHES", 0xC7, 0x9A, 0x55, e, t, false);
+            drawPanelGears(c, hubMainX, pSwY, hubMainW, pSwH, e, t);
+            float cellW = innerW / 4f;
+            float gridY = pSwY + u * 0.066f;
             long nowMs = SystemClock.uptimeMillis();
             for (int i = 0; i < swOrder.size(); i++) {
                 String id = swOrder.get(i);
@@ -2998,10 +3039,9 @@ public class GearworksView extends View implements SensorEventListener {
                     swHitIds.add(id);
                 }
             }
-            int swRows = Math.max(1, (swOrder.size() + 3) / 4);
             float bankBot = gridY + swRows * cellH;
-            if (swEdit) {
-                float chipY = bankBot + u * 0.010f, chipX = innerX;
+            if (chipsRow) {
+                float chipY = bankBot + u * 0.008f, chipX = innerX;
                 p.setTextAlign(Paint.Align.LEFT);
                 p.setTypeface(android.graphics.Typeface.MONOSPACE);
                 p.setTextSize(u * 0.021f);
@@ -3021,15 +3061,15 @@ public class GearworksView extends View implements SensorEventListener {
                     swAddIds.add(id);
                     chipX += cw2 + u * 0.012f;
                 }
-                bankBot = chipY + u * 0.056f;
             }
-            swBankX = innerX; swBankY = bankY - u * 0.034f; swBankW = innerW; swBankH = bankBot - swBankY;
-            // ---- sliders: brightness + volume, real controls ----
-            float slY = bankBot + u * 0.012f;
-            sectionTitle(c, innerX, slY + u * 0.020f, "BRIGHTNESS // VOLUME", e);
+            swBankX = hubMainX; swBankY = pSwY; swBankW = hubMainW; swBankH = pSwH;
+            drawGapGears(c, hubMainX, hubMainW, pSwY + pSwH + gap / 2f, e, t);
+            // ============ PANEL 3: sliders ============
+            drawPanel(c, hubMainX, pSlY, hubMainW, pSlH, "BRIGHTNESS // VOLUME", 0xC7, 0x9A, 0x55, e, t, false);
+            drawPanelGears(c, hubMainX, pSlY, hubMainW, pSlH, e, t);
             String[] slLab = {"BRIGHT", "VOLUME"};
             for (int sIdx = 0; sIdx < 2; sIdx++) {
-                float ry = slY + u * 0.034f + sIdx * u * 0.082f;
+                float ry = pSlY + u * 0.072f + sIdx * u * 0.082f;
                 p.setStyle(Paint.Style.FILL);
                 p.setTextAlign(Paint.Align.LEFT);
                 p.setTypeface(android.graphics.Typeface.MONOSPACE);
@@ -3054,17 +3094,21 @@ public class GearworksView extends View implements SensorEventListener {
                 float[] hit = {tx0 - u * 0.02f, ry - u * 0.008f, tx1 + u * 0.02f, ry + u * 0.062f};
                 if (sIdx == 0) brightHit = hit; else volHit = hit;
             }
-            iy = slY + u * 0.034f + 2 * u * 0.082f + u * 0.012f;
+            p.setTypeface(android.graphics.Typeface.DEFAULT);
+            drawGapGears(c, hubMainX, hubMainW, pSlY + pSlH + gap / 2f, e, t);
         }
-        // ---- all apps ----
-        sectionTitle(c, innerX, iy + u * 0.020f, pickMode ? "TAP AN APP TO ADD IT" : "ALL APPS", e);
-        float gridTopY = iy + u * 0.032f;
-        gridLeft = innerX; gridTop = gridTopY; gridViewH = innerBot - gridTopY;
+        // ============ PANEL 4: all apps ============
+        drawPanel(c, hubMainX, pAppsY, hubMainW, pAppsH,
+            pickMode ? "PICK // ADD TO SPHERE" : "ALL APPS", 0xC7, 0x9A, 0x55, e, t, false);
+        drawPanelGears(c, hubMainX, pAppsY, hubMainW, pAppsH, e, t);
+        float gridTopY = pAppsY + u * 0.066f;
+        float gridBot = pAppsY + pAppsH - u * 0.016f;
+        gridLeft = innerX; gridTop = gridTopY; gridViewH = gridBot - gridTopY;
         gridCellW = innerW / 4f;
         float iconSz = u * 0.112f;
         gridCellH = iconSz + u * 0.068f;
         c.save();
-        c.clipRect(innerX, gridTopY, innerX + innerW, innerBot);
+        c.clipRect(innerX, gridTopY, innerX + innerW, gridBot);
         Paint bp = new Paint(Paint.ANTI_ALIAS_FLAG);
         bp.setAlpha((int) (255 * e));
         p.setTextAlign(Paint.Align.CENTER);
@@ -3076,7 +3120,7 @@ public class GearworksView extends View implements SensorEventListener {
             int col = i % 4, row = i / 4;
             float cxp = innerX + (col + 0.5f) * gridCellW;
             float cyp = gridTopY + row * gridCellH - gridScroll;
-            if (cyp + gridCellH < gridTopY || cyp > innerBot) continue;
+            if (cyp + gridCellH < gridTopY || cyp > gridBot) continue;
             pStroke.setColor(Color.argb((int) (40 * e), 0xC7, 0x9A, 0x55));
             c.drawRect(cxp - gridCellW * 0.44f, cyp + u * 0.004f, cxp + gridCellW * 0.44f, cyp + gridCellH - u * 0.004f, pStroke);
             RectF dst = new RectF(cxp - iconSz / 2f, cyp + u * 0.008f, cxp + iconSz / 2f, cyp + u * 0.008f + iconSz);
@@ -3089,8 +3133,9 @@ public class GearworksView extends View implements SensorEventListener {
         c.restore();
         p.setTextAlign(Paint.Align.LEFT);
         p.setTypeface(android.graphics.Typeface.DEFAULT);
-        // ---- terminal strip ----
-        drawPanel(c, hubMainX, hubTermY, hubMainW, hubTermH, "TERMINAL // LIVE", 0x2D, 0xD4, 0xBF, e, t, true);
+        drawGapGears(c, hubMainX, hubMainW, pAppsBot + gap / 2f, e, t);
+        // ============ PANEL 5: terminal strip ============
+        drawPanel(c, hubMainX, termY, hubMainW, termH, "TERMINAL // LIVE", 0x2D, 0xD4, 0xBF, e, t, true);
         String model = Build.MODEL != null ? Build.MODEL : "ANDROID";
         if (model.length() > 18) model = model.substring(0, 17) + "…";
         java.util.Calendar cal = java.util.Calendar.getInstance();
@@ -3106,7 +3151,7 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTypeface(android.graphics.Typeface.MONOSPACE);
         p.setTextSize(u * 0.0245f);
         p.setTextAlign(Paint.Align.LEFT);
-        float ly = hubTermY + u * 0.052f + u * 0.036f;
+        float ly = termY + u * 0.052f + u * 0.036f;
         for (int i = 0; i < lines.length; i++) {
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (225 * e), 0xA7, 0xF3, 0xD0));
@@ -3114,6 +3159,58 @@ public class GearworksView extends View implements SensorEventListener {
         }
         p.setTypeface(android.graphics.Typeface.DEFAULT);
         drawHubDrawers(c, e, t);
+    }
+
+    private float drawDrawerSection(Canvas c, float x, float y, float w, float h,
+                                    String title, float e, double t, float ra) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (185 * e * ra), 0x2E, 0x1E, 0x0E));
+        c.drawRoundRect(x, y, x + w, y + h, u * 0.012f, u * 0.012f, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0018f));
+        pStroke.setColor(Color.argb((int) (200 * e * ra), 0xC7, 0x9A, 0x55));
+        c.drawRoundRect(x, y, x + w, y + h, u * 0.012f, u * 0.012f, pStroke);
+        drawBrassGear(c, x + u * 0.026f, y + u * 0.026f, u * 0.0135f, t * 40, e * ra);
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTextSize(u * 0.0235f);
+        p.setColor(Color.argb((int) (235 * e * ra), 0xF0, 0xC0, 0x8A));
+        c.drawText(title, x + u * 0.048f, y + u * 0.035f, p);
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        return y + u * 0.048f;
+    }
+
+    /** One plated row inside a drawer section. */
+    private void drawDrawerRow(Canvas c, float x, float y, float w, float rowH,
+                               String label, Bitmap icon, boolean mirror, float e, float ra) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (170 * e * ra), 0x1E, 0x12, 0x08));
+        c.drawRoundRect(x, y, x + w, y + rowH * 0.80f, u * 0.009f, u * 0.009f, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0012f));
+        pStroke.setColor(Color.argb((int) (120 * e * ra), 0xC7, 0x9A, 0x55));
+        c.drawRoundRect(x, y, x + w, y + rowH * 0.80f, u * 0.009f, u * 0.009f, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (230 * e * ra), 0xC7, 0x9A, 0x55));
+        c.drawCircle(x + (mirror ? w - u * 0.020f : u * 0.020f), y + rowH * 0.40f, u * 0.0042f, p);
+        float textX = x + u * 0.038f;
+        if (icon != null) {
+            RectF dst = new RectF(textX, y + rowH * 0.10f, textX + rowH * 0.60f, y + rowH * 0.70f);
+            Paint ip = new Paint(Paint.ANTI_ALIAS_FLAG);
+            ip.setAlpha((int) (255 * e * ra));
+            c.drawBitmap(icon, null, dst, ip);
+            textX += rowH * 0.74f;
+        }
+        p.setTextSize(u * 0.028f);
+        p.setColor(Color.argb((int) (235 * e * ra), 0xF0, 0xE8, 0xDC));
+        p.setTextAlign(Paint.Align.LEFT);
+        c.drawText(label, textX, y + rowH * 0.53f, p);
+        p.setTextSize(u * 0.032f);
+        p.setColor(Color.argb((int) (190 * e * ra), 0xF0, 0xC0, 0x8A));
+        p.setTextAlign(Paint.Align.RIGHT);
+        c.drawText(">", x + w - u * 0.016f, y + rowH * 0.55f, p);
+        p.setTextAlign(Paint.Align.LEFT);
     }
 
     private void drawHubDrawers(Canvas c, float e, double t) {
@@ -3124,101 +3221,119 @@ public class GearworksView extends View implements SensorEventListener {
             p.setColor(Color.argb((int) (70 * maxP * e), 0, 0, 0));
             c.drawRect(0, 0, W, H, p);
         }
-        float rowH = u * 0.104f, titleH = u * 0.052f;
-        // left drawer: system links
+        drHitsL.clear(); drIdxL.clear(); drHitsR.clear(); drIdxR.clear();
+        float rowH = u * 0.096f, titleH = u * 0.052f;
+        // ---------- left drawer: system links in three ornate sections ----------
         if (drawerProgL > 0.02f) {
             float dx = -dw * (1f - drawerProgL);
-            drawPanel(c, dx, dTop, dw, dH, "SYSTEM // LINKS", 0x22, 0xD3, 0xEE, e, t, false);
-            p.setTextAlign(Paint.Align.LEFT);
-            for (int i = 0; i < SYS_LINKS.length; i++) {
-                float ra = clamp(drawerProgL * 1.7f - i * 0.07f, 0f, 1f);
-                if (ra <= 0.01f) continue;
-                float ry = dTop + titleH + u * 0.020f + i * rowH;
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.argb((int) (200 * e * ra), 0x22, 0xD3, 0xEE));
-                c.drawRect(dx + u * 0.018f, ry + u * 0.012f, dx + u * 0.026f, ry + rowH * 0.62f, p);
-                p.setTextSize(u * 0.030f);
-                p.setColor(Color.argb((int) (232 * e * ra), 0xE8, 0xF2, 0xFF));
-                c.drawText(SYS_LINKS[i][0], dx + u * 0.045f, ry + rowH * 0.52f, p);
-                p.setTextSize(u * 0.034f);
-                p.setColor(Color.argb((int) (170 * e * ra), 0x9F, 0xD8, 0xFF));
-                p.setTextAlign(Paint.Align.RIGHT);
-                c.drawText(">", dx + dw - u * 0.022f, ry + rowH * 0.54f, p);
-                p.setTextAlign(Paint.Align.LEFT);
-                pStroke.setStyle(Paint.Style.STROKE);
-                pStroke.setStrokeWidth(Math.max(1f, u * 0.0011f));
-                pStroke.setColor(Color.argb((int) (45 * e * ra), 0x9F, 0xD8, 0xFF));
-                c.drawLine(dx + u * 0.018f, ry + rowH * 0.82f, dx + dw - u * 0.018f, ry + rowH * 0.82f, pStroke);
+            drawPanel(c, dx, dTop, dw, dH, "SYSTEM // LINKS", 0xC7, 0x9A, 0x55, e, t, false);
+            // corner gears + gears riding the leading edge
+            drawBrassGear(c, dx + u * 0.030f, dTop + dH - u * 0.030f, u * 0.021f, -t * 30, e * drawerProgL);
+            drawBrassGear(c, dx + dw - u * 0.030f, dTop + dH - u * 0.030f, u * 0.021f, t * 30, e * drawerProgL);
+            for (int gi = 0; gi < 3; gi++)
+                drawBrassGear(c, dx + dw - u * 0.006f, dTop + dH * (0.28f + gi * 0.22f), u * 0.017f,
+                    drawerProgL * 540 + gi * 40, e * drawerProgL);
+            String[][] groups = {{"CONNECT", "1", "2"}, {"DEVICE", "3", "4", "5", "6"}, {"SYSTEM", "0", "7", "8", "9"}};
+            float secX = dx + u * 0.020f, secW = dw - u * 0.040f;
+            float sy = dTop + titleH + u * 0.016f;
+            int itemIdx = 0;
+            for (String[] g : groups) {
+                int n = g.length - 1;
+                float secH = u * 0.048f + n * rowH + u * 0.010f;
+                float ra0 = clamp(drawerProgL * 1.7f - itemIdx * 0.07f, 0f, 1f);
+                float ry = drawDrawerSection(c, secX, sy, secW, secH, g[0], e, t, ra0);
+                for (int k = 1; k < g.length; k++) {
+                    int li = Integer.parseInt(g[k]);
+                    float ra = clamp(drawerProgL * 1.7f - itemIdx * 0.07f, 0f, 1f);
+                    itemIdx++;
+                    if (ra <= 0.01f) continue;
+                    float rx = secX + u * 0.014f, rw = secW - u * 0.028f;
+                    drawDrawerRow(c, rx, ry, rw, rowH, SYS_LINKS[li][0], null, false, e, ra);
+                    if (drawerProgL > 0.5f) {
+                        drHitsL.add(new float[]{rx, ry, rx + rw, ry + rowH * 0.80f});
+                        drIdxL.add(li);
+                    }
+                    ry += rowH;
+                }
+                sy += secH + u * 0.016f;
             }
         }
-        // right drawer: quick launch (the sphere's own apps)
+        // ---------- right drawer: quick launch, two ornate sections ----------
         if (drawerProgR > 0.02f) {
             float dx = W - dw * drawerProgR;
-            drawPanel(c, dx, dTop, dw, dH, "QUICK // LAUNCH", 0xB3, 0x88, 0xFF, e, t, false);
-            p.setTextAlign(Paint.Align.LEFT);
-            for (int i = 0; i < drawerApps.size(); i++) {
-                float ra = clamp(drawerProgR * 1.7f - i * 0.07f, 0f, 1f);
-                if (ra <= 0.01f) continue;
-                float ry = dTop + titleH + u * 0.020f + i * rowH;
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.argb((int) (200 * e * ra), 0xB3, 0x88, 0xFF));
-                c.drawRect(dx + dw - u * 0.026f, ry + u * 0.012f, dx + dw - u * 0.018f, ry + rowH * 0.62f, p);
-                p.setTextSize(u * 0.030f);
-                p.setColor(Color.argb((int) (232 * e * ra), 0xE8, 0xF2, 0xFF));
-                String lab = drawerApps.get(i).label;
-                if (lab.length() > 18) lab = lab.substring(0, 17) + "…";
-                c.drawText(lab, dx + u * 0.045f, ry + rowH * 0.52f, p);
-                pStroke.setStyle(Paint.Style.STROKE);
-                pStroke.setStrokeWidth(Math.max(1f, u * 0.0011f));
-                pStroke.setColor(Color.argb((int) (45 * e * ra), 0xB3, 0x88, 0xFF));
-                c.drawLine(dx + u * 0.018f, ry + rowH * 0.82f, dx + dw - u * 0.018f, ry + rowH * 0.82f, pStroke);
+            drawPanel(c, dx, dTop, dw, dH, "QUICK // LAUNCH", 0xC7, 0x9A, 0x55, e, t, false);
+            drawBrassGear(c, dx + u * 0.030f, dTop + dH - u * 0.030f, u * 0.021f, t * 30, e * drawerProgR);
+            drawBrassGear(c, dx + dw - u * 0.030f, dTop + dH - u * 0.030f, u * 0.021f, -t * 30, e * drawerProgR);
+            for (int gi = 0; gi < 3; gi++)
+                drawBrassGear(c, dx + u * 0.006f, dTop + dH * (0.28f + gi * 0.22f), u * 0.017f,
+                    -(drawerProgR * 540 + gi * 40), e * drawerProgR);
+            float secX = dx + u * 0.020f, secW = dw - u * 0.040f;
+            float sy = dTop + titleH + u * 0.016f;
+            int half = (drawerApps.size() + 1) / 2;
+            int itemIdx = 0;
+            for (int sec = 0; sec < 2; sec++) {
+                int from = sec == 0 ? 0 : half, to = sec == 0 ? half : drawerApps.size();
+                if (from >= to) break;
+                float secH = u * 0.048f + (to - from) * rowH + u * 0.010f;
+                float ra0 = clamp(drawerProgR * 1.7f - itemIdx * 0.07f, 0f, 1f);
+                float ry = drawDrawerSection(c, secX, sy, secW, secH, sec == 0 ? "FIRST CREW" : "MORE CREW", e, t, ra0);
+                for (int i = from; i < to; i++) {
+                    float ra = clamp(drawerProgR * 1.7f - itemIdx * 0.07f, 0f, 1f);
+                    itemIdx++;
+                    if (ra <= 0.01f) continue;
+                    String lab = drawerApps.get(i).label;
+                    if (lab.length() > 16) lab = lab.substring(0, 15) + "…";
+                    float rx = secX + u * 0.014f, rw = secW - u * 0.028f;
+                    drawDrawerRow(c, rx, ry, rw, rowH, lab, drawerApps.get(i).bmp, true, e, ra);
+                    if (drawerProgR > 0.5f) {
+                        drHitsR.add(new float[]{rx, ry, rx + rw, ry + rowH * 0.80f});
+                        drIdxR.add(i);
+                    }
+                    ry += rowH;
+                }
+                sy += secH + u * 0.016f;
             }
         }
-        // edge tabs (they ride the drawers' outer edges)
+        // ---------- gear tabs: spinning brass gears on the edges ----------
         if (!pickMode) {
-            float tabW = u * 0.042f, tabH = u * 0.20f;
             float tabCY = hubMainY + hubMainH * 0.5f;
-            float pulse = 0.72f + 0.28f * (float) Math.sin(t * 3.2);
-            // left tab
-            float lx = drawerProgL * dw;
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (225 * e), 5, 9, 15));
-            c.drawRect(lx, tabCY - tabH / 2, lx + tabW, tabCY + tabH / 2, p);
+            float gearR = u * 0.054f;
+            float pulse = 0.80f + 0.20f * (float) Math.sin(t * 3.2);
+            // left gear tab (SYS)
+            float lx = drawerProgL * dw + u * 0.026f;
             pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0026f));
-            pStroke.setColor(Color.argb((int) (235 * pulse * e), 0x22, 0xD3, 0xEE));
-            c.drawLine(lx + tabW, tabCY - tabH / 2, lx + tabW, tabCY + tabH / 2, pStroke);
-            c.drawLine(lx + tabW, tabCY - tabH / 2, lx, tabCY - tabH / 2, pStroke);
-            c.drawLine(lx + tabW, tabCY + tabH / 2, lx, tabCY + tabH / 2, pStroke);
-            c.save();
-            c.translate(lx + tabW * 0.62f, tabCY);
-            c.rotate(-90);
+            pStroke.setStrokeWidth(Math.max(2f, u * 0.0045f));
+            pStroke.setColor(Color.argb((int) (200 * pulse * e), 0xC7, 0x9A, 0x55));
+            c.drawLine(0, tabCY, lx, tabCY, pStroke);
+            drawBrassGear(c, lx, tabCY, gearR, t * 26 + drawerProgL * 260, e * pulse + 0.25f * e);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (225 * e), 0x2E, 0x1E, 0x0E));
+            c.drawRoundRect(lx - u * 0.034f, tabCY + gearR + u * 0.008f, lx + u * 0.034f, tabCY + gearR + u * 0.040f, u * 0.007f, u * 0.007f, p);
+            pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0018f));
+            pStroke.setColor(Color.argb((int) (230 * e), 0xC7, 0x9A, 0x55));
+            c.drawRoundRect(lx - u * 0.034f, tabCY + gearR + u * 0.008f, lx + u * 0.034f, tabCY + gearR + u * 0.040f, u * 0.007f, u * 0.007f, pStroke);
             p.setTypeface(android.graphics.Typeface.MONOSPACE);
             p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(u * 0.023f);
+            p.setTextSize(u * 0.021f);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (235 * e), 0xD9, 0xF6, 0xFF));
-            c.drawText("SYS", 0, u * 0.008f, p);
-            c.restore();
-            // right tab
-            float rx2 = W - drawerProgR * dw - tabW;
+            p.setColor(Color.argb((int) (240 * e), 0xF0, 0xC0, 0x8A));
+            c.drawText("SYS", lx, tabCY + gearR + u * 0.031f, p);
+            // right gear tab (APPS)
+            float rx2 = W - drawerProgR * dw - u * 0.026f;
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(2f, u * 0.0045f));
+            pStroke.setColor(Color.argb((int) (200 * pulse * e), 0xC7, 0x9A, 0x55));
+            c.drawLine(rx2, tabCY, W, tabCY, pStroke);
+            drawBrassGear(c, rx2, tabCY, gearR, -(t * 26 + drawerProgR * 260), e * pulse + 0.25f * e);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (225 * e), 5, 9, 15));
-            c.drawRect(rx2, tabCY - tabH / 2, rx2 + tabW, tabCY + tabH / 2, p);
-            pStroke.setColor(Color.argb((int) (235 * pulse * e), 0xB3, 0x88, 0xFF));
-            c.drawLine(rx2, tabCY - tabH / 2, rx2, tabCY + tabH / 2, pStroke);
-            c.drawLine(rx2, tabCY - tabH / 2, rx2 + tabW, tabCY - tabH / 2, pStroke);
-            c.drawLine(rx2, tabCY + tabH / 2, rx2 + tabW, tabCY + tabH / 2, pStroke);
-            c.save();
-            c.translate(rx2 + tabW * 0.38f, tabCY);
-            c.rotate(90);
-            p.setTypeface(android.graphics.Typeface.MONOSPACE);
-            p.setTextAlign(Paint.Align.CENTER);
-            p.setTextSize(u * 0.023f);
+            p.setColor(Color.argb((int) (225 * e), 0x2E, 0x1E, 0x0E));
+            c.drawRoundRect(rx2 - u * 0.038f, tabCY + gearR + u * 0.008f, rx2 + u * 0.038f, tabCY + gearR + u * 0.040f, u * 0.007f, u * 0.007f, p);
+            pStroke.setColor(Color.argb((int) (230 * e), 0xC7, 0x9A, 0x55));
+            c.drawRoundRect(rx2 - u * 0.038f, tabCY + gearR + u * 0.008f, rx2 + u * 0.038f, tabCY + gearR + u * 0.040f, u * 0.007f, u * 0.007f, pStroke);
+            p.setTextSize(u * 0.021f);
             p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (235 * e), 0xE9, 0xE2, 0xFF));
-            c.drawText("APPS", 0, u * 0.008f, p);
-            c.restore();
+            p.setColor(Color.argb((int) (240 * e), 0xF0, 0xC0, 0x8A));
+            c.drawText("APPS", rx2, tabCY + gearR + u * 0.031f, p);
             p.setTypeface(android.graphics.Typeface.DEFAULT);
             p.setTextAlign(Paint.Align.LEFT);
         }
@@ -3312,13 +3427,13 @@ public class GearworksView extends View implements SensorEventListener {
                             float dw = W * 0.64f;
                             float rowH = u * 0.104f;
                             float rTop = H * 0.045f + u * 0.052f + u * 0.020f;
-                            // a drawer is out: rows act, anything else closes it
+                            // a drawer is out: plated rows act, anything else closes it
                             if (drawerProgL > 0.5f) {
-                                if (x <= dw) {
-                                    int ri = (int) ((y - rTop) / rowH);
-                                    if (y > rTop && ri >= 0 && ri < SYS_LINKS.length) {
+                                for (int hi = 0; hi < drHitsL.size(); hi++) {
+                                    float[] r = drHitsL.get(hi);
+                                    if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) {
                                         drawerL = false;
-                                        launch(new Intent(SYS_LINKS[ri][1]));
+                                        launch(new Intent(SYS_LINKS[drIdxL.get(hi)][1]));
                                         return true;
                                     }
                                 }
@@ -3326,10 +3441,10 @@ public class GearworksView extends View implements SensorEventListener {
                                 return true;
                             }
                             if (drawerProgR > 0.5f) {
-                                if (x >= W - dw) {
-                                    int ri = (int) ((y - rTop) / rowH);
-                                    if (y > rTop && ri >= 0 && ri < drawerApps.size()) {
-                                        Intent li = drawerApps.get(ri).launch;
+                                for (int hi = 0; hi < drHitsR.size(); hi++) {
+                                    float[] r = drHitsR.get(hi);
+                                    if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) {
+                                        Intent li = drawerApps.get(drIdxR.get(hi)).launch;
                                         drawerR = false;
                                         launch(li);
                                         return true;
@@ -3338,11 +3453,10 @@ public class GearworksView extends View implements SensorEventListener {
                                 drawerR = false;
                                 return true;
                             }
-                            // edge tabs open the drawers
-                            float tabW = u * 0.042f, tabH = u * 0.20f;
+                            // gear tabs open the drawers
                             float tabCY = hubMainY + hubMainH * 0.5f;
-                            if (!pickMode && x < tabW + u * 0.025f && Math.abs(y - tabCY) < tabH * 0.75f) { drawerL = true; return true; }
-                            if (!pickMode && x > W - tabW - u * 0.025f && Math.abs(y - tabCY) < tabH * 0.75f) { drawerR = true; return true; }
+                            if (!pickMode && Math.hypot(x - (drawerProgL * dw + u * 0.026f), y - tabCY) < u * 0.085f) { drawerL = true; return true; }
+                            if (!pickMode && Math.hypot(x - (W - drawerProgR * dw - u * 0.026f), y - tabCY) < u * 0.085f) { drawerR = true; return true; }
                             // v0.21: long-press on the switch bank toggles customise mode
                             if (!pickMode && now - downTimeMs > 550 && x >= swBankX && x <= swBankX + swBankW
                                     && y >= swBankY && y <= swBankY + swBankH) {
