@@ -770,6 +770,8 @@ public class GearworksView extends View implements SensorEventListener {
         Paint.FontMetrics fm = p.getFontMetrics();
         c.drawText(hour24 < 12 ? "AM" : "PM", pmCx, cy - (fm.ascent + fm.descent) / 2f, p);
         p.setTextAlign(Paint.Align.LEFT);
+    }
+
     /** Jeff (v0.18): the date tiles move to the open space at the
      *  bottom of the screen — weekday | month | day, centred. */
     private void drawDateTiles(Canvas c) {
