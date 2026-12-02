@@ -415,6 +415,7 @@ public class GearworksView extends View implements SensorEventListener {
         }
         drawBarrelBridge(c);
         drawFlipClock(c);
+        drawDateTiles(c);
         drawSeconds(c, t);
         drawBalance(c, t);
         drawSweep(c, t);
@@ -769,18 +770,19 @@ public class GearworksView extends View implements SensorEventListener {
         Paint.FontMetrics fm = p.getFontMetrics();
         c.drawText(hour24 < 12 ? "AM" : "PM", pmCx, cy - (fm.ascent + fm.descent) / 2f, p);
         p.setTextAlign(Paint.Align.LEFT);
-        // Jeff (v0.14): DATE TILES — small copper minis along the
-        // bottom right of the clock: weekday | month | day.
+    /** Jeff (v0.18): the date tiles move to the open space at the
+     *  bottom of the screen — weekday | month | day, centred. */
+    private void drawDateTiles(Canvas c) {
+        Calendar cal = Calendar.getInstance();
         String[] dowNames = {"SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"};
         String dow = dowNames[cal.get(Calendar.DAY_OF_WEEK) - 1];
         String mon = String.format("%02d", cal.get(Calendar.MONTH) + 1);
         String day = String.format("%02d", cal.get(Calendar.DAY_OF_MONTH));
-        float mH = cardH * 0.36f, mGap = cardGap * 0.55f;
-        float wDow = cardW * 0.98f, wNum = cardW * 0.54f;
+        float mH = cardH * 0.42f, mGap = cardGap * 0.6f;
+        float wDow = cardW * 1.02f, wNum = cardW * 0.56f;
         float rowW = wDow + wNum + wNum + 2 * mGap;
-        float rightEdge = pmCx + pmW / 2f;
-        float mCy = cy + cardH / 2f + u * 0.014f + mH / 2f;
-        float mx = rightEdge - rowW;
+        float mCy = H * 0.945f;
+        float mx = W * 0.5f - rowW / 2f;
         drawMiniTile(c, mx + wDow / 2f, mCy, wDow, mH, dow); mx += wDow + mGap;
         drawMiniTile(c, mx + wNum / 2f, mCy, wNum, mH, mon); mx += wNum + mGap;
         drawMiniTile(c, mx + wNum / 2f, mCy, wNum, mH, day);
@@ -791,12 +793,37 @@ public class GearworksView extends View implements SensorEventListener {
     private void drawMiniTile(Canvas c, float cx, float cy, float w, float h, String text) {
         p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
         c.drawRoundRect(cx - w / 2f, cy - h / 2f + h * 0.10f, cx + w / 2f, cy + h / 2f + h * 0.10f, w * 0.10f, w * 0.10f, p);
+        // Jeff (v0.18): the same 5-high stack as the time tiles
+        for (int k = 4; k >= 1; k--) {
+            float ox = k * w * 0.020f, oy = k * h * 0.055f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(k % 2 == 0 ? 0xFF5A3418 : 0xFF6E3F1E);
+            c.drawRoundRect(cx - w / 2f + ox, cy - h / 2f + oy, cx + w / 2f + ox, cy + h / 2f + oy, w * 0.10f, w * 0.10f, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1f, h * 0.022f));
+            pStroke.setColor(0xFF2A1408);
+            c.drawRoundRect(cx - w / 2f + ox, cy - h / 2f + oy, cx + w / 2f + ox, cy + h / 2f + oy, w * 0.10f, w * 0.10f, pStroke);
+            pStroke.setColor(0xCCF7B98A);
+            c.drawLine(cx - w / 2f + ox + w * 0.10f, cy + h / 2f + oy - h * 0.02f,
+                       cx + w / 2f + ox - w * 0.10f, cy + h / 2f + oy - h * 0.02f, pStroke);
+        }
         Shader face = new LinearGradient(0, cy - h / 2f, 0, cy + h / 2f,
             new int[]{0xFFFFE9C4, 0xFFF7B98A, 0xFFDD9259, 0xFF8A4B26, 0xFFCE7F47, 0xFFF2C49B},
             new float[]{0f, 0.30f, 0.46f, 0.54f, 0.68f, 1f}, Shader.TileMode.CLAMP);
         p.setShader(face);
         c.drawRoundRect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f, w * 0.10f, w * 0.10f, p);
         p.setShader(null);
+        // the shine: a bright diagonal sweep across the top half
+        c.save();
+        Path mclip = new Path();
+        mclip.addRoundRect(new android.graphics.RectF(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f), w * 0.10f, w * 0.10f, Path.Direction.CW);
+        c.clipPath(mclip);
+        Shader shine = new LinearGradient(cx - w / 2f, cy - h / 2f, cx + w * 0.2f, cy + h * 0.3f,
+            new int[]{0xBFFFFFFF, 0x00FFFFFF}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(shine);
+        c.drawRect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f, p);
+        p.setShader(null);
+        c.restore();
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1f, h * 0.03f));
         pStroke.setColor(0xE62A1408);
