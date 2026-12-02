@@ -5,6 +5,18 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.31 — the shield dome + emergency stop
+
+Six chrome triangle plates live in a bezel around the hub.
+Press the red emergency stop — bottom row, lined up with
+the date, lit only while locked — and the plates fly out,
+spin home and lock down over the apps and gears, copper
+pathways, chips and all, LEDs lit, centre cap seated. The
+pods can't launch and the sphere won't spin under a closed
+dome, and the lock survives a restart. Release it by
+tapping the seconds ticker five times — brass pips under
+the dial count your taps.
+
 ## v0.30 — lit battery, full switchboard, gears in the walls
 
 The transistor battery runs Jeff's colours, all lit up like

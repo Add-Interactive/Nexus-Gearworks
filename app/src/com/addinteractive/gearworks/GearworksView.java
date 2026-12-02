@@ -102,6 +102,12 @@ public class GearworksView extends View implements SensorEventListener {
     private long swLastInteractMs = 0, swScrollMs = 0, swStateMs = 0;
     private boolean bankDrag = false;
     private boolean notchOn = false;
+    // v0.31: the shield dome + emergency stop
+    private boolean domeClosed = false, domeLoaded = false;
+    private float domeProg = 0f;
+    private int tickTaps = 0;
+    private long lastTickTapMs = 0, estopPressMs = 0;
+    private float estopX = 0, estopY = 0;
     private float ntLx, ntLy, ntLr, ntRx, ntRy, ntRr;
     private String upStr = "", wifiStr = "";
     // v0.21 Control Hub state: storage, switch states, sliders, layout hits
@@ -468,6 +474,15 @@ public class GearworksView extends View implements SensorEventListener {
         drawBalance(c, t);
         drawBatteryTube(c);
         drawSweep(c, t);
+        // v0.31: dome state (persisted) + its easing runs in the scene
+        if (!domeLoaded) {
+            domeLoaded = true;
+            domeClosed = prefs().getBoolean("dome_closed", false);
+            domeProg = domeClosed ? 1f : 0f;
+        }
+        domeProg += ((domeClosed ? 1f : 0f) - domeProg) * 0.13f;
+        if (Math.abs((domeClosed ? 1f : 0f) - domeProg) < 0.01f) domeProg = domeClosed ? 1f : 0f;
+        drawEstop(c);
         p.setShader(vignette); p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
@@ -702,6 +717,178 @@ public class GearworksView extends View implements SensorEventListener {
         c.restore();
         p.setColor(0xFFD6DEEC);
         c.drawCircle(x, y, r * 0.16f, p);
+        // v0.31: pips counting toward the 5-tap dome release
+        if (tickTaps > 0 && SystemClock.uptimeMillis() - lastTickTapMs < 1100) {
+            for (int i = 0; i < 5; i++) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(i < tickTaps ? 0xFFFFC44D : 0x55FFC44D);
+                c.drawCircle(x - r * 0.8f + i * r * 0.4f, y + r * 1.90f, r * 0.09f, p);
+            }
+        }
+    }
+
+    /** Jeff v0.31: a machine emergency stop — yellow bezel, red
+     *  mushroom, dark until pressed; once pressed it locks the dome
+     *  and stays lit until the ticker's 5-tap release. Sits in the
+     *  bottom row, lined up with the date, left of it. */
+    private void drawEstop(Canvas c) {
+        float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
+        estopX = W * 0.40f; estopY = H * 0.945f;
+        if (a <= 0.01f) return;
+        float ex = estopX, ey = estopY;
+        boolean lit = domeClosed;
+        long now = SystemClock.uptimeMillis();
+        float press = now - estopPressMs < 180 ? 0.90f : 1f;
+        float R = u * 0.078f * press;
+        if (lit) {
+            float pulse = 0.75f + 0.25f * (float) Math.sin(now * 0.006);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (55 * a * pulse), 0xFF, 0x30, 0x20));
+            c.drawCircle(ex, ey, R * 1.60f, p);
+            p.setColor(Color.argb((int) (85 * a * pulse), 0xFF, 0x30, 0x20));
+            c.drawCircle(ex, ey, R * 1.28f, p);
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (235 * a), 0x2A, 0x2A, 0x2E));
+        c.drawCircle(ex, ey, R * 1.13f, p);
+        p.setColor(Color.argb((int) (240 * a), 0xF2, 0xC2, 0x30));
+        c.drawCircle(ex, ey, R, p);
+        p.setColor(Color.argb((int) (240 * a), 0x16, 0x16, 0x18));
+        c.drawCircle(ex, ey, R * 0.86f, p);
+        float mr = R * 0.74f;
+        p.setColor(Color.argb((int) (245 * a), lit ? 0x9E : 0x5E, lit ? 0x16 : 0x10, lit ? 0x0E : 0x0C));
+        c.drawCircle(ex, ey + mr * 0.12f, mr, p);
+        p.setColor(Color.argb((int) (250 * a), lit ? 0xFF : 0xA8, lit ? 0x3B : 0x22, lit ? 0x2A : 0x18));
+        c.drawCircle(ex, ey, mr * 0.92f, p);
+        p.setColor(Color.argb((int) (115 * a), 0xFF, 0xFF, 0xFF));
+        c.drawOval(new RectF(ex - mr * 0.52f, ey - mr * 0.64f, ex - mr * 0.04f, ey - mr * 0.28f), p);
+        if (lit) {
+            p.setColor(Color.argb((int) (190 * a), 0xFF, 0x8A, 0x76));
+            c.drawCircle(ex, ey, mr * 0.30f, p);
+        }
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(u * 0.019f);
+        p.setColor(Color.argb((int) (220 * a), 0xF0, 0xC0, 0x8A));
+        c.drawText(lit ? "LOCKED" : "E-STOP", ex, ey - R * 1.32f, p);
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    /** Jeff v0.31: the shield dome — six chrome triangle plates with
+     *  copper pathways that fly out of the rim and lock down over the
+     *  hub's apps and gears. */
+    private void drawDome(Canvas c, float e, double t) {
+        if (domeProg < 0.01f) return;
+        float cx = ringCx, cy = ringCy, R = ringR * 1.42f;
+        // the rim bezel the plates deploy from
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(u * 0.017f);
+        pStroke.setColor(Color.argb((int) (200 * e * domeProg), 0x6E, 0x5A, 0x30));
+        c.drawCircle(cx, cy, R * 1.01f, pStroke);
+        pStroke.setStrokeWidth(u * 0.006f);
+        pStroke.setColor(Color.argb((int) (220 * e * domeProg), 0xF0, 0xC0, 0x8A));
+        c.drawCircle(cx, cy, R * 1.01f, pStroke);
+        for (int i = 0; i < 6; i++) {
+            float pi = clamp(domeProg * 1.5f - i * 0.083f, 0f, 1f);
+            if (pi <= 0f) continue;
+            float pe = 1f - (float) Math.pow(1f - pi, 3);
+            float alpha = clamp(pi * 1.8f, 0f, 1f) * e;
+            double a0 = Math.toRadians(-90 + i * 60 + 1.6), a1 = Math.toRadians(-90 + (i + 1) * 60 - 1.6);
+            double bis = (a0 + a1) / 2;
+            float off = (1f - pe) * R * 0.85f;
+            float ox = cx + (float) Math.cos(bis) * off, oy = cy + (float) Math.sin(bis) * off;
+            double rot = (1f - pe) * 0.6;
+            double bx = Math.cos(bis + rot), by = Math.sin(bis + rot);
+            double qx = -by, qy = bx;
+            float axp = ox, ayp = oy;
+            float p1x = ox + (float) Math.cos(a0 + rot) * R, p1y = oy + (float) Math.sin(a0 + rot) * R;
+            float p2x = ox + (float) Math.cos(a1 + rot) * R, p2y = oy + (float) Math.sin(a1 + rot) * R;
+            Path tri = new Path();
+            tri.moveTo(axp, ayp); tri.lineTo(p1x, p1y); tri.lineTo(p2x, p2y); tri.close();
+            Shader chrome = new LinearGradient(ox, oy,
+                ox + (float) bx * R, oy + (float) by * R,
+                new int[]{0xFF596066, 0xFFD9DFE6, 0xFF8B939C, 0xFFEBEFF4, 0xFF454B52},
+                new float[]{0f, 0.35f, 0.55f, 0.8f, 1f}, Shader.TileMode.CLAMP);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(chrome);
+            p.setAlpha((int) (255 * alpha));
+            c.drawPath(tri, p);
+            p.setShader(null);
+            p.setAlpha(255);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0032f));
+            pStroke.setColor(Color.argb((int) (235 * alpha), 0x20, 0x23, 0x27));
+            c.drawPath(tri, pStroke);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0018f));
+            pStroke.setColor(Color.argb((int) (170 * alpha), 0xFF, 0xFF, 0xFF));
+            c.drawLine(axp, ayp, p1x, p1y, pStroke);
+            // copper pathways: a main trace, an L branch, pads + vias
+            pStroke.setStrokeWidth(u * 0.0052f);
+            pStroke.setColor(Color.argb((int) (225 * alpha), 0xC4, 0x7E, 0x4A));
+            float t1x = ox + (float) bx * R * 0.16f, t1y = oy + (float) by * R * 0.16f;
+            float t2x = ox + (float) bx * R * 0.80f, t2y = oy + (float) by * R * 0.80f;
+            c.drawLine(t1x, t1y, t2x, t2y, pStroke);
+            float b0x = ox + (float) bx * R * 0.46f, b0y = oy + (float) by * R * 0.46f;
+            float b1x = b0x + (float) qx * R * 0.17f, b1y = b0y + (float) qy * R * 0.17f;
+            float b2x = b1x + (float) bx * R * 0.22f, b2y = b1y + (float) by * R * 0.22f;
+            c.drawLine(b0x, b0y, b1x, b1y, pStroke);
+            c.drawLine(b1x, b1y, b2x, b2y, pStroke);
+            pStroke.setStrokeWidth(u * 0.0016f);
+            pStroke.setColor(Color.argb((int) (200 * alpha), 0xF0, 0xC0, 0x8A));
+            c.drawLine(t1x, t1y, t2x, t2y, pStroke);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (230 * alpha), 0xC4, 0x7E, 0x4A));
+            c.drawCircle(t1x, t1y, u * 0.0085f, p);
+            c.drawCircle(t2x, t2y, u * 0.0105f, p);
+            c.drawCircle(b2x, b2y, u * 0.0075f, p);
+            p.setColor(Color.argb((int) (230 * alpha), 0x2A, 0x16, 0x08));
+            c.drawCircle(t2x, t2y, u * 0.0042f, p);
+            c.drawCircle(b2x, b2y, u * 0.0032f, p);
+            // a little chip straddling the main trace
+            c.save();
+            c.translate(ox + (float) bx * R * 0.60f, oy + (float) by * R * 0.60f);
+            c.rotate((float) Math.toDegrees(bis + rot));
+            p.setColor(Color.argb((int) (235 * alpha), 0x12, 0x15, 0x19));
+            c.drawRect(-R * 0.052f, -R * 0.027f, R * 0.052f, R * 0.027f, p);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0014f));
+            pStroke.setColor(Color.argb((int) (200 * alpha), 0xC4, 0x7E, 0x4A));
+            for (int pn = -1; pn <= 1; pn++) {
+                c.drawLine(-R * 0.052f, pn * R * 0.016f, -R * 0.068f, pn * R * 0.016f, pStroke);
+                c.drawLine(R * 0.052f, pn * R * 0.016f, R * 0.068f, pn * R * 0.016f, pStroke);
+            }
+            c.restore();
+            // status LED near the rim: dark in flight, lit when locked
+            float lx = ox + (float) bx * R * 0.88f, ly = oy + (float) by * R * 0.88f;
+            boolean locked = domeProg > 0.995f;
+            if (locked) {
+                p.setColor(Color.argb((int) (70 * alpha), 0xFF, 0x53, 0x40));
+                c.drawCircle(lx, ly, u * 0.020f, p);
+            }
+            p.setColor(locked ? Color.argb((int) (250 * alpha), 0xFF, 0x53, 0x40)
+                              : Color.argb((int) (200 * alpha), 0x3A, 0x2A, 0x20));
+            c.drawCircle(lx, ly, u * 0.0085f, p);
+        }
+        // the centre cap seats last, over the meeting apexes
+        float capP = clamp((domeProg - 0.78f) / 0.22f, 0f, 1f);
+        if (capP > 0f) {
+            float ce = 1f - (float) Math.pow(1f - capP, 3);
+            float cr2 = R * 0.15f * ce;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (240 * e), 0x33, 0x38, 0x3E));
+            c.drawCircle(cx, cy, cr2, p);
+            p.setColor(Color.argb((int) (240 * e), 0x9A, 0xA3, 0xAD));
+            c.drawCircle(cx, cy, cr2 * 0.82f, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0026f));
+            pStroke.setColor(Color.argb((int) (230 * e), 0xC7, 0x9A, 0x55));
+            c.drawCircle(cx, cy, cr2 * 0.62f, pStroke);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (245 * e), 0xB0, 0x1E, 0x28));
+            c.drawCircle(cx, cy, cr2 * 0.30f, p);
+            p.setColor(Color.argb((int) (160 * e), 0xFF, 0xFF, 0xFF));
+            c.drawCircle(cx - cr2 * 0.10f, cy - cr2 * 0.12f, cr2 * 0.09f, p);
+        }
     }
 
     private void drawBalance(Canvas c, double t) {
@@ -1597,7 +1784,7 @@ public class GearworksView extends View implements SensorEventListener {
 
     private void drawRing(Canvas c, float e, double t) {
         if (touchDown && !dragging && !hubOpen && !longPressFired && downTimeMs > 0
-                && SystemClock.uptimeMillis() - downTimeMs > 550) {
+                && domeProg < 0.5f && SystemClock.uptimeMillis() - downTimeMs > 550) {
             longPressFired = true;
             editMode = true;
         }
@@ -1802,6 +1989,7 @@ public class GearworksView extends View implements SensorEventListener {
             drawPod(c, i, sx[i], sy[i], sz[i], podR, e, t);
         }
         drawGhosts(c);
+        drawDome(c, ea, t);
         drawMotes(c, ea, t, baseCx, baseCy);
     }
 
@@ -4645,7 +4833,7 @@ public class GearworksView extends View implements SensorEventListener {
                     if (Math.hypot(x - downX, y - downY) > u * 0.025f) dragging = true;
                     if (dragging) {
                         float len = (float) Math.hypot(dx, dy2);
-                        if (len > 0.5f) {
+                        if (len > 0.5f && domeProg < 0.5f) {
                             // axis perpendicular to the drag: the ball
                             // rolls the way your finger pulls it
                             float ax = -dy2 / len, ay = dx / len;
@@ -4666,6 +4854,31 @@ public class GearworksView extends View implements SensorEventListener {
                 float dist = (float) Math.hypot(x - downX, y - downY);
                 long now = SystemClock.uptimeMillis();
                 if (dist < u * 0.03f && !dragging) {
+                    // v0.31: the seconds ticker counts taps — five in a
+                    // row release the dome; these taps never reach the
+                    // triple-tap hub toggle
+                    if (hubProg < 0.3f && Math.hypot(x - secCx, y - secCy) < u * 0.115f) {
+                        if (now - lastTickTapMs < 1100) tickTaps++; else tickTaps = 1;
+                        lastTickTapMs = now;
+                        if (tickTaps >= 5) {
+                            tickTaps = 0;
+                            if (domeClosed) {
+                                domeClosed = false;
+                                prefs().edit().putBoolean("dome_closed", false).apply();
+                            }
+                        }
+                        return true;
+                    }
+                    // v0.31: the emergency stop — one press locks the dome
+                    if (uiProg > 0.5f && hubProg < 0.3f && estopX > 0
+                            && Math.hypot(x - estopX, y - estopY) < u * 0.105f) {
+                        if (!domeClosed) {
+                            domeClosed = true;
+                            estopPressMs = now;
+                            prefs().edit().putBoolean("dome_closed", true).apply();
+                        }
+                        return true;
+                    }
                     if (uiOpen && uiProg > 0.5f) {
                         if (hubOpen) {
                             float dw = W * 0.64f;
@@ -4826,8 +5039,8 @@ public class GearworksView extends View implements SensorEventListener {
                         } else {
                             for (Slot s : slots) {
                                 if (s.front && Math.hypot(x - s.x, y - s.y) < Math.max(s.hitR, u * 0.045f)) {
-                                    if (s.isApps) { hubOpen = true; hubOpenMs = SystemClock.uptimeMillis(); gridScroll = 0f; loadApps(); buildDrawerApps(); }
-                                    else if (s.launch != null) launch(s.launch);
+                                    if (s.isApps && domeProg < 0.5f) { hubOpen = true; hubOpenMs = SystemClock.uptimeMillis(); gridScroll = 0f; loadApps(); buildDrawerApps(); }
+                                    else if (s.launch != null && domeProg < 0.5f) launch(s.launch);
                                     return true;
                                 }
                             }
