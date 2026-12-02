@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.29 — the showman's terminal
+
+Opening the terminal now types in a README crowned with 3D
+block ASCII NEXUS art (any command flushes it instantly).
+Effects moved into their own draggable windows — matrix,
+fireworks, pulse, disco, spin — joined by glitch, radar,
+wave and orbit, all with scanlines and gears. And HACK:
+type `hack` (or `hack satellite`, `hack the grid`…) for a
+full fake-hacking cinema window — payloads, cracked hashes,
+decoys, log wipes, ACCESS GRANTED. Enter now also closes
+the keyboard so the output is fully visible; tap the input
+strip to type again.
+
 ## v0.28 — terminal floats, keyboard on tap only
 
 Two fixes from the phone: the expanded terminal now FLOATS

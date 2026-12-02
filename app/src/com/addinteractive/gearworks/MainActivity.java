@@ -80,10 +80,19 @@ public class MainActivity extends Activity {
             int kb = getWindow().getDecorView().getHeight() - r.bottom;
             if (view != null) view.setKeyboardH(kb > 120 ? kb : 0);
         });
+        // Jeff v0.29: Enter submits AND closes the keyboard, so the
+        // terminal output is fully visible; tapping the strip reopens it
         termEdit.setOnEditorActionListener((v, actionId, ev) -> {
-            if (view != null) view.termSubmit();
-            termEdit.setText("");
+            submitTermAndCloseKeyboard();
             return true;
+        });
+        termEdit.setOnKeyListener((v, keyCode, ev) -> {
+            if (keyCode == android.view.KeyEvent.KEYCODE_ENTER
+                    && ev.getAction() == android.view.KeyEvent.ACTION_DOWN) {
+                submitTermAndCloseKeyboard();
+                return true;
+            }
+            return false;
         });
         widgetManager = AppWidgetManager.getInstance(this);
         widgetHost = new AppWidgetHost(this, HOST_ID);
@@ -118,6 +127,14 @@ public class MainActivity extends Activity {
     }
 
     public boolean hasWidget() { return widgetId > 0; }
+
+    private void submitTermAndCloseKeyboard() {
+        if (view != null) view.termSubmit();
+        termEdit.setText("");
+        InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+        if (imm != null) imm.hideSoftInputFromWindow(termEdit.getWindowToken(), 0);
+        termEdit.clearFocus();
+    }
 
     /** GearworksView calls this while the terminal is expanded so the
      *  keyboard sits exactly on the terminal's input strip. */

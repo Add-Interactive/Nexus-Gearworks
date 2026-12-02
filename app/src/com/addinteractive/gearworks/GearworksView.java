@@ -3046,9 +3046,14 @@ public class GearworksView extends View implements SensorEventListener {
         String kind, title;
         float x, y, w, h;
         long bornMs;
+        // fake-hack session state
+        final ArrayList<String> log = new ArrayList<>();
+        long nextMs = 0;
+        int stage = 0, seed = 7;
         TermWin(String k, String ti, float x, float y, float w, float h) {
             kind = k; title = ti; this.x = x; this.y = y; this.w = w; this.h = h;
             bornMs = SystemClock.uptimeMillis();
+            seed = (int) (bornMs % 9973) + 7;
         }
     }
     private final ArrayList<TermWin> termWins = new ArrayList<>();
@@ -3099,8 +3104,57 @@ public class GearworksView extends View implements SensorEventListener {
         senOn = false;
     }
 
+    // the README types itself in when the terminal opens
+    private static final String[][] README_LINES = {
+        {"  ███╗   ██╗███████╗██╗  ██╗██╗   ██╗███████╗", "H"},
+        {"  ████╗  ██║██╔════╝╚██╗██╔╝██║   ██║██╔════╝", "H"},
+        {"  ██╔██╗ ██║█████╗   ╚███╔╝ ██║   ██║███████╗", "H"},
+        {"  ██║╚██╗██║██╔══╝   ██╔██╗ ██║   ██║╚════██║", "H"},
+        {"  ██║ ╚████║███████╗██╔╝ ██╗╚██████╔╝███████║", "H"},
+        {"  ╚═╝  ╚═══╝╚══════╝╚═╝  ╚═╝ ╚═════╝ ╚══════╝", "H"},
+        {"         ⚙   N E X U S   T E R M I N A L   ⚙", "C"},
+        {"", "D"},
+        {"welcome, operator. this console runs your phone like a", "D"},
+        {"movie control room — every gauge is real, every window", "D"},
+        {"drags by its title bar, and the effects are pure cinema.", "D"},
+        {"", "D"},
+        {"▸ battery · wifi · memory · disk · sensors — live data", "D"},
+        {"▸ hack — jack in. you know you want to.", "D"},
+        {"▸ matrix · glitch · radar · fireworks · disco · orbit", "D"},
+        {"▸ torch · bright N · vol N — work the phone from here", "D"},
+        {"", "D"},
+        {"type HELP for the full command index. have fun.", "C"},
+    };
+    private boolean readmeTyping = false, readmeDone = false;
+    private int readmeIdx = 0, readmeChar = 0;
+    private void startReadme() {
+        readmeTyping = true; readmeIdx = 0; readmeChar = 0;
+    }
+    private void flushReadme() {
+        if (!readmeTyping) return;
+        while (readmeIdx < README_LINES.length) {
+            String s = README_LINES[readmeIdx][0];
+            tprint(s, "H".equals(README_LINES[readmeIdx][1]) ? TC_HDR : "C".equals(README_LINES[readmeIdx][1]) ? TC_CMD : TC_DEF);
+            readmeIdx++;
+        }
+        readmeTyping = false; readmeDone = true;
+    }
+    private void tickReadme() {
+        if (!readmeTyping) return;
+        int steps = 9; // ~9 chars per frame: a fast, eager typewriter
+        while (steps-- > 0 && readmeTyping) {
+            if (readmeIdx >= README_LINES.length) { readmeTyping = false; readmeDone = true; break; }
+            String s = README_LINES[readmeIdx][0];
+            readmeChar++;
+            if (readmeChar >= s.length()) {
+                tprint(s, "H".equals(README_LINES[readmeIdx][1]) ? TC_HDR : "C".equals(README_LINES[readmeIdx][1]) ? TC_CMD : TC_DEF);
+                readmeIdx++; readmeChar = 0;
+            }
+        }
+    }
     public void termSetInput(String s) { termInput = s != null ? s : ""; }
     public void termSubmit() {
+        flushReadme();
         String cmd = termInput.trim();
         termInput = "";
         if (cmd.isEmpty()) return;
@@ -3113,9 +3167,7 @@ public class GearworksView extends View implements SensorEventListener {
     }
     private void termBoot() {
         termBooted = true;
-        tprint("GEARWORKS TERMINAL v0.27 — NEXUS OS LINK ESTABLISHED", TC_HDR);
-        tprint("all data below is REAL — read live from this phone.", TC_DIM);
-        tprint("type HELP for the visual command index.", TC_DEF);
+        startReadme();
     }
     private void spawnWin(String kind) {
         String title; float h;
@@ -3126,7 +3178,16 @@ public class GearworksView extends View implements SensorEventListener {
             case "disk": title = "STORAGE // DISK VAULT"; h = u * 0.500f; break;
             case "sensors": title = "SENSORS // LIVE FEED"; h = u * 0.600f; break;
             case "sysinfo": title = "SYSTEM // MANIFEST"; h = u * 0.560f; break;
-            case "help": title = "HELP // COMMAND INDEX"; h = u * 0.800f; break;
+            case "help": title = "HELP // COMMAND INDEX"; h = u * 0.940f; break;
+            case "fxmatrix": title = "FX // MATRIX RAIN"; h = u * 0.620f; break;
+            case "fxfire": title = "FX // FIREWORKS"; h = u * 0.580f; break;
+            case "fxpulse": title = "FX // SHOCKWAVE"; h = u * 0.540f; break;
+            case "fxdisco": title = "FX // DISCO PROTOCOL"; h = u * 0.540f; break;
+            case "fxspin": title = "FX // SPIN DRIVE"; h = u * 0.540f; break;
+            case "fxglitch": title = "FX // GLITCH STORM"; h = u * 0.560f; break;
+            case "fxradar": title = "FX // RADAR SWEEP"; h = u * 0.600f; break;
+            case "fxwave": title = "FX // SPECTRUM"; h = u * 0.520f; break;
+            case "fxorbit": title = "FX // ORBITAL"; h = u * 0.580f; break;
             default: return;
         }
         for (TermWin w : termWins) if (w.kind.equals(kind)) { termWins.remove(w); termWins.add(w); return; }
@@ -3134,9 +3195,68 @@ public class GearworksView extends View implements SensorEventListener {
         float cx = hubMainX + (hubMainW - wdt) / 2f + termWins.size() * u * 0.022f;
         float cy = H * 0.045f + u * 0.05f + termWins.size() * u * 0.030f;
         termWins.add(new TermWin(kind, title, cx, cy, wdt, h));
-        while (termWins.size() > 4) termWins.remove(0);
+        while (termWins.size() > 5) termWins.remove(0);
         if ("sensors".equals(kind)) ensureSensors();
         fxPulses.add(SystemClock.uptimeMillis());
+    }
+    private void spawnHack(String target) {
+        String ti = "HACK // " + target.toUpperCase(java.util.Locale.US);
+        float wdt = Math.min(hubMainW * 0.96f, u * 0.88f);
+        float cx = hubMainX + (hubMainW - wdt) / 2f + termWins.size() * u * 0.02f;
+        float cy = H * 0.045f + u * 0.04f + termWins.size() * u * 0.026f;
+        TermWin w = new TermWin("hack", ti, cx, cy, wdt, u * 0.66f);
+        w.nextMs = SystemClock.uptimeMillis() + 300;
+        termWins.add(w);
+        while (termWins.size() > 5) termWins.remove(0);
+        fxPulses.add(SystemClock.uptimeMillis());
+    }
+    private int hrnd(TermWin w, int mod) {
+        w.seed = (w.seed * 1103515245 + 12345) & 0x7FFFFFFF;
+        return (int) (w.seed % mod);
+    }
+    private String hHex(TermWin w, int n) {
+        String hexd = "0123456789ABCDEF";
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < n; i++) sb.append(hexd.charAt(hrnd(w, 16)));
+        return sb.toString();
+    }
+    private String hackLine(TermWin w) {
+        int s = w.stage;
+        String tgt = w.title.substring(7).toLowerCase(java.util.Locale.US);
+        switch (s) {
+            case 0: return "gearworks exploit framework v3.7 — operator gizmo";
+            case 1: return "target acquired :: " + tgt + " @ 185." + hrnd(w, 200) + "." + hrnd(w, 250) + "." + hrnd(w, 250);
+            case 2: return "resolving nodes… " + (3 + hrnd(w, 9)) + " relays, 2 dark, 1 honeypot (avoided)";
+            case 3: return "spoofing MAC :: " + hHex(w, 2) + ":" + hHex(w, 2) + ":" + hHex(w, 2) + ":" + hHex(w, 2);
+            case 4: return "TLS tunnel established — 4096-bit, zero logs";
+            case 5: return "scanning ports… 22 open · 443 open · 8080 filtered";
+            case 6: return "injecting payload :: 0x" + hHex(w, 6) + " … OK";
+            case 7: return "firewall rule #4471 — analysing…";
+            case 8: return "firewall rule #4471 — BYPASSED ▸";
+            case 9: return "brute-forcing hash blocks…";
+            case 10: return "hash block " + hHex(w, 8) + " — CRACKED";
+            case 11: return "hash block " + hHex(w, 8) + " — CRACKED";
+            case 12: return "credential cache dumped :: " + (40 + hrnd(w, 400)) + " entries";
+            case 13: return "escalating privileges… user → admin → ROOT ▸";
+            case 14: return "root shell open — welcome, operator";
+            case 15: return "mapping data vaults… " + (2 + hrnd(w, 5)) + " vaults found";
+            case 16: return "downloading shard A-" + hrnd(w, 90) + " :: " + (4 + hrnd(w, 30)) + "." + hrnd(w, 9) + " MB";
+            case 17: return "downloading shard B-" + hrnd(w, 90) + " :: " + (4 + hrnd(w, 30)) + "." + hrnd(w, 9) + " MB";
+            case 18: return "decrypting shards… AES key 0x" + hHex(w, 10);
+            case 19: return "counter-intrusion detected — deploying decoy ▸";
+            case 20: return "decoy active. trace rerouted to a toaster in Ohio";
+            case 21: return "wiping access logs…";
+            case 22: return "logs wiped. cameras looped. guards none the wiser";
+            case 23: return "planting calling card :: ⚙ GIZMO WAS HERE";
+            case 24: return "exfil route sealed — ghost protocol engaged";
+            case 25: return "final handshake with " + tgt + "…";
+            case 26: return "▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ 100%";
+            case 27: return "ACCESS GRANTED — welcome, operator ▸▸▸";
+            default:
+                if (s % 3 == 0) return "uplink heartbeat :: " + hHex(w, 4) + " OK";
+                if (s % 3 == 1) return "session held — close the window to jack out";
+                return "ghost protocol :: nominal";
+        }
     }
     private void termExec(String raw) {
         String[] parts = raw.trim().split("\\s+");
@@ -3186,14 +3306,22 @@ public class GearworksView extends View implements SensorEventListener {
             case "widget":
                 if (getContext() instanceof MainActivity) ((MainActivity) getContext()).pickWidget();
                 tprint("widget picker opened.", TC_DEF); break;
-            case "matrix": fxMatrixUntil = now + 6000; tprint("wake up, neo… the gearworks has you.", TC_DEF); break;
-            case "fireworks": {
-                for (int i = 0; i < 5; i++)
-                    fxBursts.add(new float[]{hubMainX + hubMainW * (0.18f + 0.16f * i), H * 0.16f + (i % 2) * H * 0.05f, now + i * 260});
-                tprint("fireworks away.", TC_DEF); break; }
-            case "pulse": fxPulses.add(now); tprint("shockwave released.", TC_DEF); break;
-            case "disco": fxDiscoUntil = now + 5000; tprint("disco protocol engaged.", TC_DEF); break;
-            case "spin": spinVel += 0.055f; fxGearBoost = 1f; tprint("sphere + gear train kicked.", TC_DEF); break;
+            case "matrix": spawnWin("fxmatrix"); tprint("wake up, neo… the gearworks has you.", TC_DEF); break;
+            case "fireworks": spawnWin("fxfire"); tprint("fireworks away — in their own window now.", TC_DEF); break;
+            case "pulse": spawnWin("fxpulse"); tprint("shockwave chamber open.", TC_DEF); break;
+            case "disco": spawnWin("fxdisco"); tprint("disco protocol engaged.", TC_DEF); break;
+            case "spin": spawnWin("fxspin"); spinVel += 0.055f; fxGearBoost = 1f; tprint("spin drive engaged — sphere + gears kicked too.", TC_DEF); break;
+            case "glitch": spawnWin("fxglitch"); tprint("glitch storm incoming.", TC_DEF); break;
+            case "radar": spawnWin("fxradar"); tprint("radar sweeping.", TC_DEF); break;
+            case "wave": case "spectrum": spawnWin("fxwave"); tprint("spectrum live.", TC_DEF); break;
+            case "orbit": spawnWin("fxorbit"); tprint("orbital mechanics, steampunk style.", TC_DEF); break;
+            case "hack": {
+                String[] tgts = {"MAINFRAME", "SATELLITE", "THE GRID", "NEURAL NET", "ORBITAL RELAY", "FIREWALL"};
+                String tgt = parts.length > 1 ? raw.substring(raw.indexOf(' ') + 1) : tgts[(int) (now % tgts.length)];
+                spawnHack(tgt);
+                tprint("jacking in… good luck, operator.", TC_DEF);
+                break; }
+            case "readme": startReadme(); tprint("re-typing the readme…", TC_DIM); break;
             case "exit": case "close": case "quit": termExpanded = false; tprint("terminal collapsed.", TC_DIM); break;
             default: tprint("unknown command '" + parts[0] + "' — type HELP", TC_ERR); break;
         }
@@ -3223,6 +3351,11 @@ public class GearworksView extends View implements SensorEventListener {
             float txp = x + w * i / 10f;
             c.drawLine(txp, y + h * 0.62f, txp, y + h * 0.9f, pStroke);
         }
+    }
+    private void drawScanlines(Canvas c, float x, float y, float w, float h, float e) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (16 * e), 0, 0, 0));
+        for (float yy = y; yy < y + h; yy += u * 0.009f) c.drawRect(x, yy, x + w, yy + u * 0.0035f, p);
     }
     private float tRow(Canvas c, float x, float y, float w, String lab, String val, float e) {
         p.setStyle(Paint.Style.FILL);
@@ -3275,6 +3408,7 @@ public class GearworksView extends View implements SensorEventListener {
             p.setTextAlign(Paint.Align.LEFT);
             c.save();
             c.clipRect(innerX, linesTop, innerX + innerW, linesBot);
+            tickReadme();
             int from = Math.max(0, termLines.size() - maxLines);
             for (int i = from; i < termLines.size(); i++) {
                 TermLine L = termLines.get(i);
@@ -3287,6 +3421,15 @@ public class GearworksView extends View implements SensorEventListener {
                 c.drawText(s, innerX, ly, p);
             }
             c.restore();
+            if (readmeTyping && readmeIdx < README_LINES.length) {
+                String partial = README_LINES[readmeIdx][0].substring(0, Math.min(readmeChar, README_LINES[readmeIdx][0].length()));
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextSize(u * 0.0245f);
+                p.setStyle(Paint.Style.FILL);
+                int pc = "H".equals(README_LINES[readmeIdx][1]) ? TC_HDR : "C".equals(README_LINES[readmeIdx][1]) ? TC_CMD : TC_DEF;
+                p.setColor(Color.argb((int) (235 * e), Color.red(pc), Color.green(pc), Color.blue(pc)));
+                c.drawText(partial, innerX, linesBot, p);
+            }
             // input strip
             float iy = fy + fh - inputH;
             pStroke.setStyle(Paint.Style.STROKE);
@@ -3469,6 +3612,274 @@ public class GearworksView extends View implements SensorEventListener {
                 yy = tRow(c, x, yy, iw, "SCREEN", (int) W + " × " + (int) H, e);
                 yy = tRow(c, x, yy, iw, "UPTIME", upStr, e);
                 break; }
+            case "fxmatrix": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                long now = SystemClock.uptimeMillis();
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextSize(u * 0.025f);
+                p.setStyle(Paint.Style.FILL);
+                String glyphs = "01<>/+*=#ﾊﾐﾋｰｳｼﾅﾓ";
+                float colW = u * 0.034f;
+                int cols = (int) (fw2 / colW);
+                for (int ci = 0; ci < cols; ci++) {
+                    float speed = 0.35f + ((ci * 37) % 60) / 100f;
+                    float head = ((now * 0.00013f * speed + ci * 0.371f) % 1.5f - 0.25f) * fh2 + fy0;
+                    for (int k = 0; k < 8; k++) {
+                        float gy = head - k * u * 0.033f;
+                        if (gy < fy0 || gy > fy0 + fh2) continue;
+                        float a = (1f - k / 8f) * 0.9f;
+                        p.setColor(Color.argb((int) (225 * a * e), k == 0 ? 0xC8 : 0x2D, k == 0 ? 0xFF : 0xD4, k == 0 ? 0xDC : 0xBF));
+                        int gi = Math.abs((ci * 7 + k * 3 + (int) (now / 120)) % glyphs.length());
+                        c.drawText(String.valueOf(glyphs.charAt(gi)), fx0 + ci * colW, gy, p);
+                    }
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxfire": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                long now = SystemClock.uptimeMillis();
+                int[] hues = {0xFFC44D, 0x2DD4BF, 0xB18CFF, 0xFF8A7A, 0x7CE88A};
+                long slot = now / 950;
+                for (long b = slot - 1; b <= slot; b++) {
+                    if (b < 0) continue;
+                    float age = (now - b * 950) / 1000f;
+                    if (age < 0 || age > 1.15f) continue;
+                    float h1 = ((b * 2654435761L) & 0xFFFFFF) / 16777216f;
+                    float h2 = (((b + 31) * 2246822519L) & 0xFFFFFF) / 16777216f;
+                    float ox = fx0 + fw2 * (0.18f + 0.6f * h1), oy = fy0 + fh2 * (0.16f + 0.3f * h2);
+                    int col = hues[(int) (b % hues.length)];
+                    for (int i = 0; i < 32; i++) {
+                        double ang = i * 2.39996;
+                        float v = fh2 * (0.30f + 0.38f * ((i * 29) % 10) / 10f);
+                        float px = ox + (float) Math.cos(ang) * v * age;
+                        float py = oy + (float) Math.sin(ang) * v * age + 0.5f * fh2 * 0.55f * age * age;
+                        float a = clamp(1f - age / 1.15f, 0f, 1f);
+                        pStroke.setStyle(Paint.Style.STROKE);
+                        pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0032f));
+                        pStroke.setColor(Color.argb((int) (240 * a * e), Color.red(col), Color.green(col), Color.blue(col)));
+                        c.drawLine(px - (float) Math.cos(ang) * u * 0.022f, py - (float) Math.sin(ang) * u * 0.022f, px, py, pStroke);
+                    }
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxpulse": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                long now = SystemClock.uptimeMillis();
+                float cxm = fx0 + fw2 / 2f, cym = fy0 + fh2 / 2f;
+                drawBrassGear(c, cxm, cym, u * 0.030f, t * 60, e);
+                for (int k = 0; k < 3; k++) {
+                    float age = ((now + k * 470) % 1410) / 1410f;
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(2f, u * 0.005f * (1f - age)));
+                    pStroke.setColor(Color.argb((int) (190 * (1f - age) * e), 0xFF, 0xC4, 0x4D));
+                    c.drawCircle(cxm, cym, fw2 * 0.47f * age + u * 0.01f, pStroke);
+                    pStroke.setColor(Color.argb((int) (130 * (1f - age) * e), 0x2D, 0xD4, 0xBF));
+                    c.drawCircle(cxm, cym, fw2 * 0.34f * age + u * 0.01f, pStroke);
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxdisco": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                long now = SystemClock.uptimeMillis();
+                float cxm = fx0 + fw2 / 2f, cym = fy0 + fh2 / 2f;
+                for (int i = 0; i < 6; i++) {
+                    int col = Color.HSVToColor(190, new float[]{(now / 4f + i * 60) % 360f, 0.8f, 1f});
+                    double ang = Math.toRadians(t * 130 + i * 60);
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(2f, u * 0.004f));
+                    pStroke.setColor(Color.argb((int) (170 * e), Color.red(col), Color.green(col), Color.blue(col)));
+                    c.drawLine(cxm, cym, cxm + (float) Math.cos(ang) * fw2 * 0.46f, cym + (float) Math.sin(ang) * fh2 * 0.46f, pStroke);
+                }
+                int bc = Color.HSVToColor(220, new float[]{(now / 3f) % 360f, 0.85f, 1f});
+                pStroke.setStrokeWidth(Math.max(2.4f, u * 0.005f));
+                pStroke.setColor(Color.argb((int) (230 * e), Color.red(bc), Color.green(bc), Color.blue(bc)));
+                c.drawRect(fx0 + u * 0.006f, fy0 + u * 0.006f, fx0 + fw2 - u * 0.006f, fy0 + fh2 - u * 0.006f, pStroke);
+                drawBrassGear(c, cxm, cym, u * 0.034f, -t * 90, e);
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(u * 0.026f);
+                p.setStyle(Paint.Style.FILL);
+                if ((now / 450) % 2 == 0) {
+                    p.setColor(Color.argb((int) (240 * e), Color.red(bc), Color.green(bc), Color.blue(bc)));
+                    c.drawText("▸ DISCO PROTOCOL ◂", cxm, fy0 + fh2 - u * 0.014f, p);
+                }
+                p.setTextAlign(Paint.Align.LEFT);
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxspin": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                float cym = fy0 + fh2 * 0.44f;
+                drawBrassGear(c, fx0 + fw2 * 0.38f, cym, u * 0.085f, t * 170, e);
+                drawBrassGear(c, fx0 + fw2 * 0.38f + u * 0.128f, cym, u * 0.058f, -t * 250 + 12, e);
+                drawBrassGear(c, fx0 + fw2 * 0.38f + u * 0.030f, cym - u * 0.125f, u * 0.040f, -t * 320, e);
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(u * 0.027f);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (235 * e), 0xFF, 0xC4, 0x4D));
+                c.drawText("SPIN DRIVE ENGAGED", fx0 + fw2 / 2f, fy0 + fh2 - u * 0.030f, p);
+                p.setTextSize(u * 0.020f);
+                p.setColor(Color.argb((int) (170 * e), 0x9D, 0xB8, 0xAC));
+                c.drawText("the sphere and the gear train feel it too", fx0 + fw2 / 2f, fy0 + fh2 - u * 0.006f, p);
+                p.setTextAlign(Paint.Align.LEFT);
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxglitch": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                long fr = SystemClock.uptimeMillis() / 90;
+                for (int i = 0; i < 15; i++) {
+                    float yy = fy0 + fh2 * i / 15f;
+                    long sd = (fr * 31 + i * 137) * 2654435761L;
+                    float off = (((sd >> 8) & 0xFF) / 255f - 0.5f) * u * 0.07f;
+                    float len = fw2 * (0.2f + ((sd >> 16) & 0xFF) / 255f * 0.75f);
+                    int col = i % 3 == 0 ? 0xFF8A7A : i % 3 == 1 ? 0x2DD4BF : 0xFFC44D;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) ((50 + ((sd >> 3) & 0x5A)) * e), Color.red(col), Color.green(col), Color.blue(col)));
+                    c.drawRect(fx0 + off + fw2 * 0.04f, yy, fx0 + off + len, yy + fh2 / 22f, p);
+                }
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.CENTER);
+                if ((SystemClock.uptimeMillis() / 1400) % 3 != 2) {
+                    p.setTextSize(u * 0.044f);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (200 * e), 0xFF, 0x8A, 0x7A));
+                    c.drawText("S I G N A L   L O S T", fx0 + fw2 / 2f + u * 0.004f, fy0 + fh2 * 0.54f, p);
+                    p.setColor(Color.argb((int) (200 * e), 0x2D, 0xD4, 0xBF));
+                    c.drawText("S I G N A L   L O S T", fx0 + fw2 / 2f - u * 0.004f, fy0 + fh2 * 0.54f, p);
+                }
+                p.setTextAlign(Paint.Align.LEFT);
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxradar": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                float cxm = fx0 + fw2 / 2f, cym = fy0 + fh2 / 2f, R = Math.min(fw2, fh2) * 0.44f;
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.002f));
+                pStroke.setColor(Color.argb((int) (150 * e), 0x2D, 0xD4, 0xBF));
+                for (int ri = 1; ri <= 3; ri++) c.drawCircle(cxm, cym, R * ri / 3f, pStroke);
+                c.drawLine(cxm - R, cym, cxm + R, cym, pStroke);
+                c.drawLine(cxm, cym - R, cxm, cym + R, pStroke);
+                double sweep = Math.toRadians((t * 85) % 360);
+                for (int k = 0; k < 12; k++) {
+                    double a2 = sweep - k * 0.07;
+                    pStroke.setStrokeWidth(Math.max(1.6f, u * 0.003f));
+                    pStroke.setColor(Color.argb((int) ((200 - k * 16) * e), 0x2D, 0xD4, 0xBF));
+                    c.drawLine(cxm, cym, cxm + (float) Math.cos(a2) * R, cym + (float) Math.sin(a2) * R, pStroke);
+                }
+                for (int bi = 0; bi < 5; bi++) {
+                    double ba = bi * 2.39996 + 0.7;
+                    float br = R * (0.3f + 0.16f * bi % 0.62f);
+                    float bx = cxm + (float) Math.cos(ba) * br, by = cym + (float) Math.sin(ba) * br;
+                    double diff = Math.abs(((sweep - ba) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI));
+                    float a = clamp(1.15f - (float) diff / 2.2f, 0.12f, 1f);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (240 * a * e), 0xFF, 0xC4, 0x4D));
+                    c.drawCircle(bx, by, u * 0.009f, p);
+                    pStroke.setColor(Color.argb((int) (160 * a * e), 0xFF, 0xC4, 0x4D));
+                    c.drawCircle(bx, by, u * 0.018f, pStroke);
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxwave": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                float base = fy0 + fh2 * 0.82f, bw = fw2 / 26f;
+                for (int i = 0; i < 26; i++) {
+                    float v = Math.abs((float) (Math.sin(t * 2.2 + i * 0.55) * 0.6 + Math.sin(t * 3.7 + i * 1.3) * 0.4));
+                    float bh = fh2 * (0.06f + 0.62f * v);
+                    int col = i < 9 ? 0x2DD4BF : i < 18 ? 0x7CE88A : 0xFFC44D;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (225 * e), Color.red(col), Color.green(col), Color.blue(col)));
+                    c.drawRoundRect(fx0 + i * bw + bw * 0.14f, base - bh, fx0 + (i + 1) * bw - bw * 0.14f, base, u * 0.006f, u * 0.006f, p);
+                }
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.002f));
+                pStroke.setColor(Color.argb((int) (190 * e), 0xC7, 0x9A, 0x55));
+                c.drawLine(fx0, base, fx0 + fw2, base, pStroke);
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxorbit": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                float cxm = fx0 + fw2 / 2f, cym = fy0 + fh2 / 2f;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (60 * e), 0xFF, 0xC4, 0x4D));
+                c.drawCircle(cxm, cym, u * 0.052f, p);
+                drawBrassGear(c, cxm, cym, u * 0.034f, t * 24, e);
+                float[] ors = {0.17f, 0.27f, 0.385f};
+                float[] spd = {52f, 30f, 17f};
+                int[] pcol = {0x2DD4BF, 0x7CE88A, 0xB18CFF};
+                for (int pi = 0; pi < 3; pi++) {
+                    float rx = fw2 * ors[pi], ry = rx * 0.60f;
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
+                    pStroke.setColor(Color.argb((int) (120 * e), 0xC7, 0x9A, 0x55));
+                    c.drawOval(new RectF(cxm - rx, cym - ry, cxm + rx, cym + ry), pStroke);
+                    double a = Math.toRadians(t * spd[pi] + pi * 137);
+                    float px = cxm + (float) Math.cos(a) * rx, py = cym + (float) Math.sin(a) * ry;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (240 * e), Color.red(pcol[pi]), Color.green(pcol[pi]), Color.blue(pcol[pi])));
+                    c.drawCircle(px, py, u * (0.012f + pi * 0.002f), p);
+                    if (pi == 1) {
+                        double ma = Math.toRadians(t * 160);
+                        c.drawCircle(px + (float) Math.cos(ma) * u * 0.026f, py + (float) Math.sin(ma) * u * 0.016f, u * 0.006f, p);
+                    }
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "hack": {
+                float fx0 = u * 0.012f, fy0 = u * 0.058f, fw2 = w.w - u * 0.024f, fh2 = w.h - u * 0.070f;
+                long now = SystemClock.uptimeMillis();
+                while (now >= w.nextMs && w.stage < 500) {
+                    w.log.add(hackLine(w));
+                    w.stage++;
+                    if (w.log.size() > 60) w.log.remove(0);
+                    w.nextMs = now + (w.stage <= 27 ? 150 + hrnd(w, 280) : 900 + hrnd(w, 1500));
+                }
+                // status LEDs + progress
+                for (int li = 0; li < 3; li++) {
+                    p.setStyle(Paint.Style.FILL);
+                    boolean on = ((now / 420) + li) % 3 != 0;
+                    int lc = li == 0 ? 0xFF8A7A : li == 1 ? 0xFFC44D : 0x7CE88A;
+                    p.setColor(Color.argb((int) ((on ? 245 : 70) * e), Color.red(lc), Color.green(lc), Color.blue(lc)));
+                    c.drawCircle(fx0 + u * 0.014f + li * u * 0.034f, fy0 + u * 0.016f, u * 0.0085f, p);
+                }
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.RIGHT);
+                p.setTextSize(u * 0.021f);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (200 * e), 0xFF, 0x8A, 0x7A));
+                c.drawText(w.stage > 27 ? "● UNTRACEABLE" : "● TRACE RISK " + (18 + (w.stage * 53) % 60) + "%", fx0 + fw2, fy0 + u * 0.023f, p);
+                p.setTextAlign(Paint.Align.LEFT);
+                float prog = Math.min(1f, w.stage / 27f);
+                drawTBar(c, fx0, fy0 + u * 0.034f, fw2, u * 0.024f, prog, 0xFF8A7A, e);
+                float logTop = fy0 + u * 0.078f;
+                if (w.stage > 27) {
+                    p.setTextAlign(Paint.Align.CENTER);
+                    p.setTextSize(u * 0.036f);
+                    p.setColor(Color.argb((int) (90 * e), 0x7C, 0xE8, 0x8A));
+                    c.drawText("ACCESS GRANTED", fx0 + fw2 / 2f, logTop + u * 0.030f, p);
+                    p.setColor(Color.argb((int) (245 * e), 0x7C, 0xE8, 0x8A));
+                    c.drawText("ACCESS GRANTED", fx0 + fw2 / 2f, logTop + u * 0.028f, p);
+                    p.setTextAlign(Paint.Align.LEFT);
+                    logTop += u * 0.048f;
+                }
+                float lineH = u * 0.0335f;
+                int maxL = Math.max(1, (int) ((fy0 + fh2 - logTop) / lineH));
+                int from = Math.max(0, w.log.size() - maxL);
+                p.setTextSize(u * 0.0215f);
+                for (int i = from; i < w.log.size(); i++) {
+                    String s = w.log.get(i);
+                    float ly = logTop + (i - from) * lineH + u * 0.024f;
+                    int rgb = s.contains("GRANTED") ? 0x7CE88A
+                        : (s.contains("BYPASSED") || s.contains("CRACKED") || s.contains("ROOT") || s.contains("▸")) ? 0xFFC44D
+                        : 0xA7F3D0;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (225 * e), Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+                    String ds = s;
+                    while (ds.length() > 4 && p.measureText(ds) > fw2) ds = ds.substring(0, ds.length() - 2);
+                    c.drawText(ds, fx0, ly, p);
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
             case "help": {
                 String[][] cmds = {
                     {"DISPLAYS", ""},
@@ -3481,9 +3892,11 @@ public class GearworksView extends View implements SensorEventListener {
                     {"bright N · vol N", "set brightness / volume"},
                     {"home · widget", "home role · widget picker"},
                     {"EFFECTS", ""},
+                    {"hack <target>", "fake-hack cinema window"},
                     {"matrix · fireworks", "rain · sky bursts"},
-                    {"pulse · disco", "shockwave · light show"},
-                    {"spin", "kick the sphere + gears"},
+                    {"pulse · disco · spin", "shockwave · lights · drive"},
+                    {"glitch · radar", "storm · sweep"},
+                    {"wave · orbit", "spectrum · planets"},
                     {"TERMINAL", ""},
                     {"time · uptime · echo", "clock · session · say it"},
                     {"about · nexus · whoami", "the credits"},
@@ -3515,9 +3928,10 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     private void drawTermFx(Canvas c, float e, double t) {
+        // spawn/scan feedback shockwaves only — the effect COMMANDS
+        // now run inside their own windows (v0.29)
         long now = SystemClock.uptimeMillis();
         float cxm = hubMainX + hubMainW / 2f, cym = hubMainY + hubMainH / 2f;
-        // shockwave pulses
         for (int i = fxPulses.size() - 1; i >= 0; i--) {
             float age = (now - fxPulses.get(i)) / 1300f;
             if (age > 1f) { fxPulses.remove(i); continue; }
@@ -3527,65 +3941,6 @@ public class GearworksView extends View implements SensorEventListener {
             c.drawCircle(cxm, cym, u * 0.58f * (1f - (1f - age) * (1f - age)), pStroke);
             pStroke.setColor(Color.argb((int) (120 * (1f - age) * e), 0x2D, 0xD4, 0xBF));
             c.drawCircle(cxm, cym, u * 0.40f * (1f - (1f - age) * (1f - age)), pStroke);
-        }
-        // fireworks (stateless particles)
-        int[] hues = {0xFFC44D, 0x2DD4BF, 0xB18CFF, 0xFF8A7A, 0x7CE88A};
-        for (int bi = fxBursts.size() - 1; bi >= 0; bi--) {
-            float[] b = fxBursts.get(bi);
-            float age = (now - (long) b[2]) / 1000f;
-            if (age < 0) continue;
-            if (age > 1.15f) { fxBursts.remove(bi); continue; }
-            int col = hues[bi % hues.length];
-            for (int i = 0; i < 26; i++) {
-                double ang = i * 2.39996;
-                float v = u * (0.22f + 0.30f * ((i * 29) % 10) / 10f);
-                float px = b[0] + (float) Math.cos(ang) * v * age;
-                float py = b[1] + (float) Math.sin(ang) * v * age + 0.5f * u * 0.5f * age * age;
-                float a = clamp(1f - age / 1.15f, 0f, 1f);
-                pStroke.setStyle(Paint.Style.STROKE);
-                pStroke.setStrokeWidth(Math.max(1.6f, u * 0.003f));
-                pStroke.setColor(Color.argb((int) (235 * a * e), Color.red(col), Color.green(col), Color.blue(col)));
-                c.drawLine(px - (float) Math.cos(ang) * u * 0.02f, py - (float) Math.sin(ang) * u * 0.02f, px, py, pStroke);
-            }
-        }
-        // matrix rain over the stack
-        if (now < fxMatrixUntil) {
-            float top = hubMainY, bot = hubMainY + hubMainH;
-            c.save();
-            c.clipRect(hubMainX, top, hubMainX + hubMainW, bot);
-            p.setTypeface(android.graphics.Typeface.MONOSPACE);
-            p.setTextSize(u * 0.026f);
-            p.setStyle(Paint.Style.FILL);
-            String glyphs = "01<>/+*=#ﾊﾐﾋｰｳｼﾅﾓ";
-            float colW = u * 0.036f;
-            int cols = (int) (hubMainW / colW);
-            for (int ci = 0; ci < cols; ci++) {
-                float speed = 0.35f + ((ci * 37) % 60) / 100f;
-                float head = ((now * 0.00013f * speed + ci * 0.371f) % 1.5f - 0.25f) * (bot - top) + top;
-                for (int k = 0; k < 7; k++) {
-                    float gy = head - k * u * 0.034f;
-                    if (gy < top || gy > bot) continue;
-                    float a = (1f - k / 7f) * 0.85f;
-                    p.setColor(Color.argb((int) (220 * a * e), k == 0 ? 0xC8 : 0x2D, k == 0 ? 0xFF : 0xD4, k == 0 ? 0xDC : 0xBF));
-                    int gi = Math.abs((ci * 7 + k * 3 + (int) (now / 120)) % glyphs.length());
-                    c.drawText(String.valueOf(glyphs.charAt(gi)), hubMainX + ci * colW, gy, p);
-                }
-            }
-            c.restore();
-            p.setTypeface(android.graphics.Typeface.DEFAULT);
-        }
-        // disco edge bars
-        if (now < fxDiscoUntil) {
-            float top = hubMainY, bot = hubMainY + hubMainH;
-            for (int i = 0; i < 4; i++) {
-                int col = Color.HSVToColor(200, new float[]{(now / 5f + i * 90) % 360f, 0.75f, 1f});
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.argb((int) (200 * e), Color.red(col), Color.green(col), Color.blue(col)));
-                if (i == 0) c.drawRect(hubMainX, top, hubMainX + hubMainW, top + u * 0.010f, p);
-                if (i == 1) c.drawRect(hubMainX, bot - u * 0.010f, hubMainX + hubMainW, bot, p);
-                if (i == 2) c.drawRect(hubMainX, top, hubMainX + u * 0.010f, bot, p);
-                if (i == 3) c.drawRect(hubMainX + hubMainW - u * 0.010f, top, hubMainX + hubMainW, bot, p);
-            }
         }
     }
 
