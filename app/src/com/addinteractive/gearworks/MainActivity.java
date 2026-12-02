@@ -12,6 +12,9 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 
 /** GEARWORKS — a fresh start (Jeff, 2026-12-01). Nexus OS was the
@@ -28,6 +31,11 @@ public class MainActivity extends Activity {
     // Control Hub's WIDGET panel, hosted the way real launchers do it
     private static final int HOST_ID = 7119;
     private static final int REQ_PICK = 9101, REQ_CONFIG = 9102;
+    // ---- terminal keyboard overlay (v0.27): a transparent EditText
+    // sits on the terminal's input strip; the canvas draws the text
+    private EditText termEdit;
+    private boolean termShown = false;
+
     private AppWidgetManager widgetManager;
     private AppWidgetHost widgetHost;
     private FrameLayout widgetBox;
@@ -43,6 +51,27 @@ public class MainActivity extends Activity {
         widgetBox.setVisibility(View.INVISIBLE);
         root.addView(widgetBox, new FrameLayout.LayoutParams(10, 10));
         setContentView(root);
+        termEdit = new EditText(this);
+        termEdit.setBackgroundColor(0x00000000);
+        termEdit.setTextColor(0x00000000);
+        termEdit.setCursorVisible(false);
+        termEdit.setSingleLine(true);
+        termEdit.setTextSize(10);
+        termEdit.setImeOptions(EditorInfo.IME_ACTION_DONE | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
+        termEdit.setVisibility(View.INVISIBLE);
+        root.addView(termEdit, new FrameLayout.LayoutParams(10, 10));
+        termEdit.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) {
+                if (view != null) view.termSetInput(s.toString());
+            }
+            public void afterTextChanged(android.text.Editable s) { }
+        });
+        termEdit.setOnEditorActionListener((v, actionId, ev) -> {
+            if (view != null) view.termSubmit();
+            termEdit.setText("");
+            return true;
+        });
         widgetManager = AppWidgetManager.getInstance(this);
         widgetHost = new AppWidgetHost(this, HOST_ID);
         int saved = getSharedPreferences("gearworks", MODE_PRIVATE).getInt("widget_id", -1);
@@ -76,6 +105,31 @@ public class MainActivity extends Activity {
     }
 
     public boolean hasWidget() { return widgetId > 0; }
+
+    /** GearworksView calls this while the terminal is expanded so the
+     *  keyboard sits exactly on the terminal's input strip. */
+    public void layoutTermEdit(float x, float y, float w, float h, boolean show) {
+        if (termEdit == null) return;
+        if (show != termShown) {
+            termShown = show;
+            termEdit.setVisibility(show ? View.VISIBLE : View.INVISIBLE);
+            InputMethodManager imm = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+            if (show) {
+                termEdit.requestFocus();
+                if (imm != null) imm.showSoftInput(termEdit, InputMethodManager.SHOW_IMPLICIT);
+            } else {
+                if (imm != null) imm.hideSoftInputFromWindow(termEdit.getWindowToken(), 0);
+                termEdit.setText("");
+            }
+        }
+        if (!show) return;
+        termEdit.setX(x); termEdit.setY(y);
+        ViewGroup.LayoutParams lp = termEdit.getLayoutParams();
+        if (lp.width != (int) w || lp.height != (int) h) {
+            lp.width = (int) w; lp.height = (int) h;
+            termEdit.setLayoutParams(lp);
+        }
+    }
 
     public void pickWidget() {
         try {

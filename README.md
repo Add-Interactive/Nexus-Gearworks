@@ -5,6 +5,22 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.27 — the terminal
+
+The hub's terminal strip is now a real command line. Tap it
+and it expands to fill the hub with a working keyboard, a
+scrolling output log and a block cursor. Commands open
+draggable steampunk data windows — BATTERY (voltage, temp,
+health, charge, current), WI-FI (SSID, channel, link speed,
+IP, live signal-history graph), MEMORY, DISK, SENSORS
+(accelerometer bubble, light, magnetic, proximity — all
+live), SYSINFO — each with corner gears and its own ×.
+It also works the phone (torch, bright N, vol N, home,
+widget), and the fun ones are real effects: matrix,
+fireworks, pulse, disco, spin. Type HELP and a visual
+command index window opens. Back collapses the terminal
+first, then closes windows one at a time.
+
 ## v0.26 — widgets, hosted for real
 
 The Control Hub gains a sixth panel: WIDGET. It hosts a
