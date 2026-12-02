@@ -88,6 +88,7 @@ public class GearworksView extends View implements SensorEventListener {
     private float editProg = 0f, hubProg = 0f;
     // hub telemetry (v0.8): real data only, refreshed ~1x/sec
     private int battPct = -1, ramPct = -1;
+    private boolean battCharging = false;
     private String upStr = "", wifiStr = "";
     private long teleMs = 0;
     private long downTimeMs = 0;
@@ -418,6 +419,7 @@ public class GearworksView extends View implements SensorEventListener {
         drawDateTiles(c);
         drawSeconds(c, t);
         drawBalance(c, t);
+        drawBatteryTube(c);
         drawSweep(c, t);
         p.setShader(vignette); p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
@@ -715,6 +717,116 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     // ---------------- flip clock (v0.3) ----------------
+    /** Jeff (v0.19): the circled space right of the flywheel becomes
+     *  a vertical TRANSISTOR battery gauge — glass body, metal collar,
+     *  three pins below — filled with animated steampunk fluid: the
+     *  level is the phone's real battery %, the surface sloshes,
+     *  bubbles rise through it, and steam wisps off the vent (faster
+     *  while charging). Engraved tick marks and a brass % plate. */
+    private void drawBatteryTube(Canvas c) {
+        if (battPct < 0) return;
+        long now = SystemClock.uptimeMillis();
+        float cx = W * 0.888f;
+        float top = H * 0.640f, bot = H * 0.878f;
+        float w = u * 0.092f, hw = w / 2f;
+        float glassTop = top + w * 0.42f;
+        for (int i = 0; i < 3; i++) {
+            float ph = ((now * (battCharging ? 0.00022f : 0.00011f)) + i * 0.37f) % 1f;
+            float sx = cx + (float) Math.sin(ph * 9f + i * 2.1f) * w * 0.16f;
+            float sy = top - ph * u * 0.075f;
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (52 * (1f - ph)), 0xE8, 0xEC, 0xF0));
+            c.drawCircle(sx, sy, w * (0.10f + ph * 0.20f), p);
+        }
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF8A6D3B);
+        c.drawRoundRect(cx - w * 0.10f, top - w * 0.10f, cx + w * 0.10f, top + w * 0.10f, w * 0.05f, w * 0.05f, p);
+        Path glass = new Path();
+        glass.moveTo(cx - hw, bot);
+        glass.lineTo(cx - hw, glassTop);
+        glass.quadTo(cx - hw, top, cx, top);
+        glass.quadTo(cx + hw, top, cx + hw, glassTop);
+        glass.lineTo(cx + hw, bot);
+        glass.close();
+        p.setColor(0x38222E3A);
+        c.drawPath(glass, p);
+        float innerBot = bot - w * 0.06f, innerTop = top + w * 0.16f;
+        float fh = (innerBot - innerTop) * (battPct / 100f);
+        float fTop = innerBot - fh;
+        c.save();
+        c.clipPath(glass);
+        int fCol = battPct <= 20 ? 0xFFE05252 : battPct <= 45 ? 0xFFF0A04B : 0xFF7FE0A8;
+        int fDeep = battPct <= 20 ? 0xFF8E2323 : battPct <= 45 ? 0xFF9C5A1E : 0xFF1E7A4C;
+        Shader fsh = new LinearGradient(0, fTop, 0, innerBot,
+            new int[]{fCol, fDeep}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(fsh);
+        Path fluid = new Path();
+        fluid.moveTo(cx - hw, innerBot);
+        fluid.lineTo(cx - hw, fTop);
+        for (float x = -hw; x <= hw; x += w * 0.1f)
+            fluid.lineTo(cx + x, fTop + (float) Math.sin(x * 0.11f + now * 0.004f) * w * 0.045f);
+        fluid.lineTo(cx + hw, innerBot);
+        fluid.close();
+        c.drawPath(fluid, p);
+        p.setShader(null);
+        float bubSpd = battCharging ? 0.055f : 0.028f;
+        for (int i = 0; i < 8; i++) {
+            float seed = i * 41.7f;
+            float by = innerBot - ((seed * 7f + now * bubSpd * (0.6f + (i % 3) * 0.3f)) % Math.max(1f, fh));
+            float bx = cx + (float) Math.sin(seed + now * 0.0011f + i) * hw * 0.55f;
+            p.setColor(Color.argb(120, 0xFF, 0xFF, 0xFF));
+            c.drawCircle(bx, by, w * (0.028f + (i % 3) * 0.014f), p);
+        }
+        p.setColor(0x30FFFFFF);
+        c.drawRoundRect(cx - hw * 0.62f, top + w * 0.22f, cx - hw * 0.30f, bot - w * 0.14f, w * 0.08f, w * 0.08f, p);
+        c.restore();
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0022f));
+        pStroke.setColor(0xC8CFE0EA);
+        c.drawPath(glass, pStroke);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextSize(w * 0.20f);
+        for (int q = 0; q <= 4; q++) {
+            float ty = innerBot - (innerBot - innerTop) * (q / 4f);
+            pStroke.setColor(0x99E8D9A0);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0014f));
+            c.drawLine(cx + hw + w * 0.05f, ty, cx + hw + w * (q % 2 == 0 ? 0.24f : 0.15f), ty, pStroke);
+            if (q % 2 == 0) {
+                p.setStyle(Paint.Style.FILL); p.setColor(0xFFE8D9A0);
+                c.drawText(String.valueOf(q * 25), cx + hw + w * 0.30f, ty + w * 0.07f, p);
+            }
+        }
+        float colH = w * 0.52f;
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF8A6D3B);
+        c.drawRoundRect(cx - hw * 1.12f, bot, cx + hw * 1.12f, bot + colH, w * 0.08f, w * 0.08f, p);
+        p.setColor(0xFFC79A55);
+        c.drawRoundRect(cx - hw * 1.12f, bot, cx + hw * 1.12f, bot + colH * 0.30f, w * 0.08f, w * 0.08f, p);
+        pStroke.setColor(0xFF2A1A08);
+        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0018f));
+        c.drawRoundRect(cx - hw * 1.12f, bot, cx + hw * 1.12f, bot + colH, w * 0.08f, w * 0.08f, pStroke);
+        p.setStyle(Paint.Style.FILL); p.setColor(0xFF241503);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextSize(colH * 0.52f);
+        Paint.FontMetrics fm2 = p.getFontMetrics();
+        c.drawText(battPct + "%", cx, bot + colH / 2f - (fm2.ascent + fm2.descent) / 2f, p);
+        pStroke.setColor(0xFFD9B878);
+        pStroke.setStrokeWidth(Math.max(2f, u * 0.0032f));
+        float pinTop = bot + colH, pinBot = pinTop + w * 0.34f;
+        for (int i = -1; i <= 1; i++) {
+            float px = cx + i * hw * 0.62f;
+            c.drawLine(px, pinTop, px + i * hw * 0.18f, pinBot, pStroke);
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFFD9B878);
+            c.drawCircle(px + i * hw * 0.18f, pinBot, u * 0.004f, p);
+        }
+        if (battCharging) {
+            p.setStyle(Paint.Style.FILL); p.setColor(0xFFFFD76A);
+            p.setTextSize(w * 0.30f);
+            c.drawText("\u26A1", cx, top - w * 0.30f, p);
+        }
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
     private void drawFlipClock(Canvas c) {
         Calendar cal = Calendar.getInstance();
         int hour24 = cal.get(Calendar.HOUR_OF_DAY);
@@ -1816,6 +1928,8 @@ public class GearworksView extends View implements SensorEventListener {
                 int lv = bi.getIntExtra(BatteryManager.EXTRA_LEVEL, -1);
                 int sc = bi.getIntExtra(BatteryManager.EXTRA_SCALE, 100);
                 if (lv >= 0 && sc > 0) battPct = Math.round(lv * 100f / sc);
+                int bst = bi.getIntExtra(BatteryManager.EXTRA_STATUS, -1);
+                battCharging = bst == BatteryManager.BATTERY_STATUS_CHARGING || bst == BatteryManager.BATTERY_STATUS_FULL;
             }
         } catch (Exception ignored) { }
         try {
