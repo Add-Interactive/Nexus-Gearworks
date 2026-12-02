@@ -2506,26 +2506,10 @@ public class GearworksView extends View implements SensorEventListener {
     /** Ask Android to make Gearworks the home app (RoleManager dialog,
      *  falling back to the default-apps settings page). */
     void requestSetHome() {
-        try {
-            android.content.Context ctx = getContext();
-            if (android.os.Build.VERSION.SDK_INT >= 29) {
-                android.app.role.RoleManager rm = (android.app.role.RoleManager)
-                    ctx.getSystemService(android.content.Context.ROLE_SERVICE);
-                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)
-                        && !rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) {
-                    ctx.startActivity(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                    return;
-                }
-            }
-            ctx.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-        } catch (Exception e) {
-            try {
-                getContext().startActivity(new Intent(Settings.ACTION_SETTINGS)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception ignored) { }
-        }
+        android.content.Context ctx = getContext();
+        if (ctx instanceof MainActivity) { ((MainActivity) ctx).requestHomeRole(); return; }
+        try { ctx.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)); }
+        catch (Exception ignored) { }
     }
 
     private void buildDrawerApps() {
@@ -2664,7 +2648,20 @@ public class GearworksView extends View implements SensorEventListener {
                 } catch (Exception ignored) { }
                 break;
             case "air": launch(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); break;
-            case "dnd": launch(new Intent("android.settings.ZEN_MODE_SETTINGS")); break;
+            case "dnd":
+                try {
+                    android.app.NotificationManager nm = (android.app.NotificationManager)
+                        getContext().getSystemService(Context.NOTIFICATION_SERVICE);
+                    if (nm != null && nm.isNotificationPolicyAccessGranted()) {
+                        nm.setInterruptionFilter(dndOn
+                            ? android.app.NotificationManager.INTERRUPTION_FILTER_ALL
+                            : android.app.NotificationManager.INTERRUPTION_FILTER_PRIORITY);
+                        dndOn = !dndOn;
+                    } else {
+                        launch(new Intent("android.settings.NOTIFICATION_POLICY_ACCESS_SETTINGS"));
+                    }
+                } catch (Exception ex) { launch(new Intent("android.settings.ZEN_MODE_SETTINGS")); }
+                break;
             case "loc": launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); break;
             case "rot":
                 try {
@@ -2672,9 +2669,26 @@ public class GearworksView extends View implements SensorEventListener {
                         Settings.System.putInt(getContext().getContentResolver(),
                             Settings.System.ACCELEROMETER_ROTATION, rotLock ? 1 : 0);
                         rotLock = !rotLock;
-                    } else launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS));
+                    } else launch(new Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS,
+                        android.net.Uri.parse("package:" + getContext().getPackageName())));
                 } catch (Exception ex) { launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); }
                 break;
+            case "hot": launch(new Intent("android.settings.TETHER_SETTINGS")); break;
+        }
+    }
+    /** Long-press destination: each switch's own Settings page. */
+    private void swSettings(String id) {
+        switch (id) {
+            case "wifi": launch(new Intent(Settings.ACTION_WIFI_SETTINGS)); break;
+            case "bt": launch(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); break;
+            case "torch":
+                launch(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                    android.net.Uri.parse("package:" + getContext().getPackageName())));
+                break;
+            case "air": launch(new Intent(Settings.ACTION_AIRPLANE_MODE_SETTINGS)); break;
+            case "dnd": launch(new Intent("android.settings.ZEN_MODE_SETTINGS")); break;
+            case "loc": launch(new Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)); break;
+            case "rot": launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); break;
             case "hot": launch(new Intent("android.settings.TETHER_SETTINGS")); break;
         }
     }
@@ -3498,12 +3512,6 @@ public class GearworksView extends View implements SensorEventListener {
                             float tabCY = hubMainY + hubMainH * 0.5f;
                             if (!pickMode && Math.hypot(x - (drawerProgL * dw + u * 0.026f), y - tabCY) < u * 0.085f) { drawerL = true; return true; }
                             if (!pickMode && Math.hypot(x - (W - drawerProgR * dw - u * 0.026f), y - tabCY) < u * 0.085f) { drawerR = true; return true; }
-                            // v0.21: long-press on the switch bank toggles customise mode
-                            if (!pickMode && now - downTimeMs > 550 && x >= swBankX && x <= swBankX + swBankW
-                                    && y >= swBankY && y <= swBankY + swBankH) {
-                                swEdit = !swEdit;
-                                return true;
-                            }
                             // v0.21: add-back chips while customising
                             if (swEdit) {
                                 for (int ai = 0; ai < swAddHits.size(); ai++) {
@@ -3515,12 +3523,15 @@ public class GearworksView extends View implements SensorEventListener {
                                     }
                                 }
                             }
-                            // v0.21: the switches themselves
+                            // the switches: tap works them, long-press opens
+                            // that switch's own Settings page (Jeff v0.25)
                             if (!pickMode) {
                                 for (int si = 0; si < swHits.size(); si++) {
                                     float[] r = swHits.get(si);
                                     if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) {
-                                        if (swEdit) {
+                                        if (now - downTimeMs > 550) {
+                                            swSettings(swHitIds.get(si));
+                                        } else if (swEdit) {
                                             swOrder.remove(swHitIds.get(si));
                                             persistSw();
                                         } else {
@@ -3529,6 +3540,12 @@ public class GearworksView extends View implements SensorEventListener {
                                         return true;
                                     }
                                 }
+                            }
+                            // long-press on the bank's empty plate toggles customise mode
+                            if (!pickMode && now - downTimeMs > 550 && x >= swBankX && x <= swBankX + swBankW
+                                    && y >= swBankY && y <= swBankY + swBankH) {
+                                swEdit = !swEdit;
+                                return true;
                             }
                             // close X in the Main title strip
                             if (Math.hypot(x - (hubMainX + hubMainW - u * 0.035f), y - (hubMainY + u * 0.026f)) < u * 0.055f) { hubOpen = false; pickMode = false; swEdit = false; return true; }

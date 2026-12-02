@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.25 — make it actually work like a home app
+
+Set as Home, fixed properly: the request now goes through
+the Activity (startActivityForResult, no NEW_TASK — the
+role dialog never appeared the other way), falling back to
+the Default apps page. Switches behave like a real home
+screen's: tap works them — torch and rotation toggle for
+real, Do Not Disturb toggles for real once policy access is
+granted (the tap takes you to the grant page until then),
+Wi-Fi opens the system connectivity panel (Android forbids
+apps toggling Wi-Fi directly), Bluetooth asks via the
+system enable dialog — and LONG-PRESS on any switch opens
+that switch's own Settings page. Customise mode now starts
+from a long-press on the bank's empty plate.
+
 ## v0.24 — solid tabs, geared sliders
 
 The SYS/APPS gear tabs no longer blink: solid brass, spin
