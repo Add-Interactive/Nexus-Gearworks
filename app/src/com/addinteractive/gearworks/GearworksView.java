@@ -726,8 +726,8 @@ public class GearworksView extends View implements SensorEventListener {
     private void drawBatteryTube(Canvas c) {
         if (battPct < 0) return;
         long now = SystemClock.uptimeMillis();
-        float cx = W * 0.888f;
-        float top = H * 0.640f, bot = H * 0.878f;
+        float cx = W * 0.905f;
+        float top = H * 0.700f, bot = H * 0.852f;
         float w = u * 0.092f, hw = w / 2f;
         float glassTop = top + w * 0.42f;
         for (int i = 0; i < 3; i++) {
@@ -747,8 +747,23 @@ public class GearworksView extends View implements SensorEventListener {
         glass.quadTo(cx + hw, top, cx + hw, glassTop);
         glass.lineTo(cx + hw, bot);
         glass.close();
-        p.setColor(0x38222E3A);
+        // cast shadow on the plate (two soft steps)
+        c.save();
+        c.translate(w * 0.13f, w * 0.17f);
+        p.setColor(0x30000000);
         c.drawPath(glass, p);
+        c.translate(w * 0.10f, w * 0.12f);
+        p.setColor(0x22000000);
+        c.drawPath(glass, p);
+        c.restore();
+        // cylindrical glass: dark edges, a bright column left of centre,
+        // a dimmer rim light at the right edge
+        Shader gsh = new LinearGradient(cx - hw, 0, cx + hw, 0,
+            new int[]{0x66101A24, 0x3A3E4E5E, 0x7AEAF6FF, 0x2E36444F, 0x59505E6B, 0x66101A24},
+            new float[]{0f, 0.16f, 0.36f, 0.62f, 0.88f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(gsh);
+        c.drawPath(glass, p);
+        p.setShader(null);
         float innerBot = bot - w * 0.06f, innerTop = top + w * 0.16f;
         float fh = (innerBot - innerTop) * (battPct / 100f);
         float fTop = innerBot - fh;
@@ -776,8 +791,24 @@ public class GearworksView extends View implements SensorEventListener {
             p.setColor(Color.argb(120, 0xFF, 0xFF, 0xFF));
             c.drawCircle(bx, by, w * (0.028f + (i % 3) * 0.014f), p);
         }
-        p.setColor(0x30FFFFFF);
-        c.drawRoundRect(cx - hw * 0.62f, top + w * 0.22f, cx - hw * 0.30f, bot - w * 0.14f, w * 0.08f, w * 0.08f, p);
+        // cylindrical shading over the fluid: shadowed edges, lit column
+        Shader cyl = new LinearGradient(cx - hw, 0, cx + hw, 0,
+            new int[]{0x59000000, 0x00000000, 0x22FFFFFF, 0x00000000, 0x66000000},
+            new float[]{0f, 0.24f, 0.40f, 0.62f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(cyl);
+        c.drawRect(cx - hw, top, cx + hw, bot, p);
+        p.setShader(null);
+        // inner shadow pooled under the dome
+        Shader ish = new LinearGradient(0, top, 0, top + w * 0.55f,
+            new int[]{0x70000000, 0x00000000}, new float[]{0f, 1f}, Shader.TileMode.CLAMP);
+        p.setShader(ish);
+        c.drawRect(cx - hw, top, cx + hw, top + w * 0.55f, p);
+        p.setShader(null);
+        // specular streaks: main column + a thin rim light on the right
+        p.setColor(0x4DFFFFFF);
+        c.drawRoundRect(cx - hw * 0.60f, top + w * 0.20f, cx - hw * 0.34f, bot - w * 0.16f, w * 0.07f, w * 0.07f, p);
+        p.setColor(0x38FFFFFF);
+        c.drawRoundRect(cx + hw * 0.52f, top + w * 0.30f, cx + hw * 0.64f, bot - w * 0.30f, w * 0.05f, w * 0.05f, p);
         c.restore();
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0022f));
