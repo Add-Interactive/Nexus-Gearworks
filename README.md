@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.32 — the silo rebuild
+
+Jeff: the dome read as pizza slices. Rebuilt as a missile
+silo: true sector plates with arc rims over a dark silo
+mouth — radial rails, a heart gear in the socket, hydraulic
+pistons that extend as each plate seats, gear clusters
+spinning inside alternating plates, drive gears turning in
+the bezel, status lights (amber while travelling, red
+locked, green open), engraved seams and a unifying dome
+shade so the closed surface is one round dome, and a breech
+cap that twists to lock with a shockwave off the rim. The
+whole travel takes a full two seconds, either way.
+
 ## v0.31 — the shield dome + emergency stop
 
 Six chrome triangle plates live in a bezel around the hub.
