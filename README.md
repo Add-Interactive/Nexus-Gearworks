@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.23 — set as home
+
+The app always declared the HOME role, but there was no way
+to ask for it from inside. The SYS drawer's new GEARWORKS
+section leads with "Set as Home App": it fires Android's
+home-role request dialog (RoleManager), falling back to the
+default-apps settings page on older builds or when the role
+request can't run. Manual path, as ever: Settings → Apps →
+Default apps → Home app → Gearworks.
+
 ## v0.16 — the hub orrery
 
 Jeff: the bottom orrery looked wrong — sun, moon and Earth

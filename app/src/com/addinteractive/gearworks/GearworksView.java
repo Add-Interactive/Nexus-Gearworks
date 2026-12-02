@@ -150,6 +150,7 @@ public class GearworksView extends View implements SensorEventListener {
     private static class DrawerApp { String label; Intent launch; Bitmap bmp; }
     private final java.util.List<DrawerApp> drawerApps = new ArrayList<>();
     private static final String[][] SYS_LINKS = {
+        {"Set as Home App", "gearworks.HOME"},
         {"Settings Home", Settings.ACTION_SETTINGS},
         {"Wi-Fi", Settings.ACTION_WIFI_SETTINGS},
         {"Bluetooth", Settings.ACTION_BLUETOOTH_SETTINGS},
@@ -2502,6 +2503,31 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     // ---------- Control Hub (v0.12) ----------
+    /** Ask Android to make Gearworks the home app (RoleManager dialog,
+     *  falling back to the default-apps settings page). */
+    void requestSetHome() {
+        try {
+            android.content.Context ctx = getContext();
+            if (android.os.Build.VERSION.SDK_INT >= 29) {
+                android.app.role.RoleManager rm = (android.app.role.RoleManager)
+                    ctx.getSystemService(android.content.Context.ROLE_SERVICE);
+                if (rm != null && rm.isRoleAvailable(android.app.role.RoleManager.ROLE_HOME)
+                        && !rm.isRoleHeld(android.app.role.RoleManager.ROLE_HOME)) {
+                    ctx.startActivity(rm.createRequestRoleIntent(android.app.role.RoleManager.ROLE_HOME)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    return;
+                }
+            }
+            ctx.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception e) {
+            try {
+                getContext().startActivity(new Intent(Settings.ACTION_SETTINGS)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            } catch (Exception ignored) { }
+        }
+    }
+
     private void buildDrawerApps() {
         drawerApps.clear();
         try {
@@ -3233,7 +3259,7 @@ public class GearworksView extends View implements SensorEventListener {
             for (int gi = 0; gi < 3; gi++)
                 drawBrassGear(c, dx + dw - u * 0.006f, dTop + dH * (0.28f + gi * 0.22f), u * 0.017f,
                     drawerProgL * 540 + gi * 40, e * drawerProgL);
-            String[][] groups = {{"CONNECT", "1", "2"}, {"DEVICE", "3", "4", "5", "6"}, {"SYSTEM", "0", "7", "8", "9"}};
+            String[][] groups = {{"GEARWORKS", "0"}, {"CONNECT", "2", "3"}, {"DEVICE", "4", "5", "6", "7"}, {"SYSTEM", "1", "8", "9", "10"}};
             float secX = dx + u * 0.020f, secW = dw - u * 0.040f;
             float sy = dTop + titleH + u * 0.016f;
             int itemIdx = 0;
@@ -3433,7 +3459,11 @@ public class GearworksView extends View implements SensorEventListener {
                                     float[] r = drHitsL.get(hi);
                                     if (x >= r[0] && x <= r[2] && y >= r[1] && y <= r[3]) {
                                         drawerL = false;
-                                        launch(new Intent(SYS_LINKS[drIdxL.get(hi)][1]));
+                                        if ("gearworks.HOME".equals(SYS_LINKS[drIdxL.get(hi)][1])) {
+                                            requestSetHome();
+                                        } else {
+                                            launch(new Intent(SYS_LINKS[drIdxL.get(hi)][1]));
+                                        }
                                         return true;
                                     }
                                 }
