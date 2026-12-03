@@ -1167,7 +1167,6 @@ public class GearworksView extends View implements SensorEventListener {
             // so the closed dome still reads as one machined surface
             pStroke.setStyle(Paint.Style.STROKE);
             for (int rg = 0; rg < 2; rg++) {
-                if (i == 3 && rg == 0) continue;   // v0.38: Jeff — no arch line over the display
                 float rr = rg == 0 ? R * 0.44f : R * 0.86f;
                 pStroke.setStrokeWidth(u * 0.0038f);
                 pStroke.setColor(Color.argb((int) (120 * alpha), 0x1E, 0x21, 0x24));
@@ -1306,6 +1305,26 @@ public class GearworksView extends View implements SensorEventListener {
                 c.drawLine(R * 0.038f, pn * R * 0.012f, R * 0.050f, pn * R * 0.012f, pStroke);
             }
             c.restore();
+            // v0.36: each cut-out's edge — shadowed inner wall up top,
+            // a bright bevel catching the light along the bottom
+            for (int b = 0; b < 2; b++) {
+                float br = dBayR[i][b];
+                if (br <= 0f) continue;
+                float hx2 = ox + (float) bx * R * dBayD[i][b] + (float) qx * R * dBayP[i][b];
+                float hy2 = oy + (float) by * R * dBayD[i][b] + (float) qy * R * dBayP[i][b];
+                float hr = R * br * 1.30f;
+                RectF hole = new RectF(hx2 - hr, hy2 - hr, hx2 + hr, hy2 + hr);
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
+                pStroke.setColor(Color.argb((int) (170 * alpha), 0x2A, 0x2D, 0x31));
+                c.drawArc(hole, 0, 360, false, pStroke);
+                pStroke.setStrokeWidth(u * 0.0075f);
+                pStroke.setColor(Color.argb((int) (190 * alpha), 0x05, 0x06, 0x07));
+                c.drawArc(hole, 195, 130, false, pStroke);
+                pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0028f));
+                pStroke.setColor(Color.argb((int) (235 * alpha), 0xFF, 0xFF, 0xFF));
+                c.drawArc(hole, 20, 125, false, pStroke);
+            }
             if (i == 3) {
                 // a live status window set into this plate
                 c.save();
@@ -1329,26 +1348,6 @@ public class GearworksView extends View implements SensorEventListener {
                 c.drawText("BAT " + (battPct >= 0 ? battPct + "%" : "--"), -lw / 2 + u * 0.012f, lh * 0.62f, p);
                 p.setTypeface(android.graphics.Typeface.DEFAULT);
                 c.restore();
-            }
-            // v0.36: each cut-out's edge — shadowed inner wall up top,
-            // a bright bevel catching the light along the bottom
-            for (int b = 0; b < 2; b++) {
-                float br = dBayR[i][b];
-                if (br <= 0f) continue;
-                float hx2 = ox + (float) bx * R * dBayD[i][b] + (float) qx * R * dBayP[i][b];
-                float hy2 = oy + (float) by * R * dBayD[i][b] + (float) qy * R * dBayP[i][b];
-                float hr = R * br * 1.30f;
-                RectF hole = new RectF(hx2 - hr, hy2 - hr, hx2 + hr, hy2 + hr);
-                pStroke.setStyle(Paint.Style.STROKE);
-                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
-                pStroke.setColor(Color.argb((int) (170 * alpha), 0x2A, 0x2D, 0x31));
-                c.drawArc(hole, 0, 360, false, pStroke);
-                pStroke.setStrokeWidth(u * 0.0075f);
-                pStroke.setColor(Color.argb((int) (190 * alpha), 0x05, 0x06, 0x07));
-                c.drawArc(hole, 195, 130, false, pStroke);
-                pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0028f));
-                pStroke.setColor(Color.argb((int) (235 * alpha), 0xFF, 0xFF, 0xFF));
-                c.drawArc(hole, 20, 125, false, pStroke);
             }
             // status LED near the rim
             float lx = ox + (float) bx * R * 0.90f, ly = oy + (float) by * R * 0.90f;

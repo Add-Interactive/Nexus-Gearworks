@@ -5,6 +5,17 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.39 — the arch goes behind the display
+
+Jeff circled it: the white arch was the small cut-out's bright
+bevel arc, painted OVER the display's corner because the bevels
+drew after the display (and that cut-out sits close enough to
+reach it). The bevels now draw before the display, so the
+display paints over any arc that reaches it — the arch is
+behind the display, exactly as Jeff offered. Also: v0.38 took
+out the inner engraved ring on this plate by mistake — that
+line was innocent, and it's restored.
+
 ## v0.38 — no arch line over the display
 
 Jeff: remove the white arch line over the display on its dome
