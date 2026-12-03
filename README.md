@@ -5,6 +5,25 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.36 — every plate its own machine
+
+Jeff, pointing at the hybrid phone/watch backgrounds: build the
+dome like those — hollow gears, real depth, plates that meet
+seamlessly but are NOT clones of each other. Done: a seeded
+layout gives every plate its own bay positions, gear sizes,
+materials, speeds, trace pattern (twin bus / zigzag / dashed),
+engraved number (01–06) and spec line (DRIVE T-48, OIL BATH,
+GOVERNOR, ESCAPE, PINCH POINT, MAINSPRING). Each plate has two
+true cut-outs (plate 3 keeps one plus its LCD), and inside each
+bay three layers of HOLLOW ring gears turn at different depths
+and speeds — a slow shadowed ring at the floor, the main gear
+above it, a fast satellite pinion inside its open bore. Two more
+hollow gears ride on each face in engraved grooves. Engraved
+rings at shared radii (0.44R / 0.86R) plus the rim light pipes
+run unbroken across all six plates, so the closed dome still
+reads as one machined surface. The piston lug moved to 0.455R
+so the rods clear the new bays.
+
 ## v0.35 — gear wells
 
 Jeff: more gears, more detail, real holes. Five of the six
