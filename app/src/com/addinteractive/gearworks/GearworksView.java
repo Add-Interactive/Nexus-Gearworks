@@ -788,6 +788,58 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
+    /** Jeff v0.35: a gear for the dome wells — trapezoidal teeth,
+     *  lightening holes, hub bolts and a jewel, in brass, steel or
+     *  copper. Everything rotates as one piece. */
+    private void drawDomeGear(Canvas c, float cx, float cy, float r, double angDeg, float alpha, int mat) {
+        int body = mat == 0 ? 0xC79A55 : mat == 1 ? 0x9FB4C8 : 0xC47E4A;
+        int edge = mat == 0 ? 0x6E5A30 : mat == 1 ? 0x46545F : 0x7A4520;
+        int lite = mat == 0 ? 0xF0C08A : mat == 1 ? 0xD9E6F2 : 0xF0A868;
+        int teeth = Math.max(8, (int) (r / (u * 0.016f)));
+        c.save();
+        c.translate(cx, cy);
+        c.rotate((float) angDeg);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (240 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
+        float tw = (float) (Math.PI * r / teeth);
+        for (int k = 0; k < teeth; k++) {
+            c.save();
+            c.rotate(k * 360f / teeth);
+            Path tooth = new Path();
+            tooth.moveTo(-tw * 0.30f, -r * 0.97f);
+            tooth.lineTo(-tw * 0.17f, -r * 1.16f);
+            tooth.lineTo(tw * 0.17f, -r * 1.16f);
+            tooth.lineTo(tw * 0.30f, -r * 0.97f);
+            tooth.close();
+            c.drawPath(tooth, p);
+            c.restore();
+        }
+        p.setColor(Color.argb((int) (245 * alpha), Color.red(body), Color.green(body), Color.blue(body)));
+        c.drawCircle(0, 0, r, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+        pStroke.setColor(Color.argb((int) (220 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
+        c.drawCircle(0, 0, r * 0.97f, pStroke);
+        c.drawCircle(0, 0, r * 0.66f, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (235 * alpha), 0x0C, 0x0E, 0x10));
+        int holes = r > u * 0.05f ? 5 : 4;
+        for (int k = 0; k < holes; k++) {
+            double a = Math.toRadians(k * 360.0 / holes + 18);
+            c.drawCircle((float) Math.cos(a) * r * 0.47f, (float) Math.sin(a) * r * 0.47f, r * 0.155f, p);
+        }
+        p.setColor(Color.argb((int) (245 * alpha), Color.red(lite), Color.green(lite), Color.blue(lite)));
+        c.drawCircle(0, 0, r * 0.30f, p);
+        p.setColor(Color.argb((int) (240 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
+        for (int k = 0; k < 3; k++) {
+            double a = Math.toRadians(k * 120 + 30);
+            c.drawCircle((float) Math.cos(a) * r * 0.20f, (float) Math.sin(a) * r * 0.20f, Math.max(1.2f, r * 0.045f), p);
+        }
+        p.setColor(Color.argb((int) (250 * alpha), 0xB0, 0x1E, 0x28));
+        c.drawCircle(0, 0, r * 0.11f, p);
+        c.restore();
+    }
+
     /** Jeff v0.32: the shield dome, rebuilt as a missile silo.
      *  Six sector plates with ARC rims (no pizza chords) ride radial
      *  rails on hydraulic pistons out of a machined bezel; alternating
@@ -921,6 +973,11 @@ public class GearworksView extends View implements SensorEventListener {
             tri.arcTo(new RectF(ox - R, oy - R, ox + R, oy + R),
                 (float) Math.toDegrees(a0 + rot), (float) Math.toDegrees(a1 - a0));
             tri.close();
+            if (i != 3) {
+                // the cut-out: a real hole punched through the plate
+                tri.addCircle(ox + (float) bx * R * 0.58f, oy + (float) by * R * 0.58f, R * 0.155f, Path.Direction.CCW);
+                tri.setFillType(Path.FillType.EVEN_ODD);
+            }
             // cast shadow on the mouth + the plate's extruded side wall
             c.save();
             c.translate(u * 0.012f, u * 0.016f);
@@ -933,6 +990,28 @@ public class GearworksView extends View implements SensorEventListener {
             p.setColor(Color.argb((int) (235 * alpha), 0x2C, 0x30, 0x34));
             c.drawPath(tri, p);
             c.restore();
+            if (i != 3) {
+                // the gear well: a machined cavity under the cut-out,
+                // with a three-gear train turning inside it
+                float gcx = ox + (float) bx * R * 0.58f, gcy = oy + (float) by * R * 0.58f;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (245 * alpha), 0x08, 0x0A, 0x0C));
+                c.drawCircle(gcx, gcy, R * 0.205f, p);
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(u * 0.006f);
+                pStroke.setColor(Color.argb((int) (200 * alpha), 0x00, 0x00, 0x00));
+                c.drawArc(new RectF(gcx - R * 0.205f, gcy - R * 0.205f, gcx + R * 0.205f, gcy + R * 0.205f), 195, 130, false, pStroke);
+                pStroke.setColor(Color.argb((int) (110 * alpha), 0xD9, 0xDF, 0xE6));
+                c.drawArc(new RectF(gcx - R * 0.205f, gcy - R * 0.205f, gcx + R * 0.205f, gcy + R * 0.205f), 25, 120, false, pStroke);
+                double ma = t * 40 + i * 47;
+                drawDomeGear(c, gcx, gcy, R * 0.108f, ma, alpha, 0);
+                double pd = bis + rot + 0.80;
+                float pcx2 = gcx + (float) Math.cos(pd) * R * 0.165f, pcy2 = gcy + (float) Math.sin(pd) * R * 0.165f;
+                drawDomeGear(c, pcx2, pcy2, R * 0.060f, -ma * 1.8 + 20, alpha, 1);
+                double td2 = pd - 1.45;
+                float tcx = pcx2 + (float) Math.cos(td2) * R * 0.102f, tcy = pcy2 + (float) Math.sin(td2) * R * 0.102f;
+                drawDomeGear(c, tcx, tcy, R * 0.044f, ma * 2.45 - 27, alpha, 2);
+            }
             Shader chrome = new LinearGradient(ox, oy,
                 ox + (float) bx * R, oy + (float) by * R,
                 new int[]{0xFF6A7076, 0xFFD9DFE6, 0xFF8B939C, 0xFFEBEFF4, 0xFF4A5057},
@@ -1010,20 +1089,26 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setColor(Color.argb((int) (225 * alpha), lpr, lpg, lpb));
             c.drawArc(new RectF(ox - R * 0.962f, oy - R * 0.962f, ox + R * 0.962f, oy + R * 0.962f),
                 (float) Math.toDegrees(a0 + rot) + 1.5f, (float) Math.toDegrees(a1 - a0) - 3f, false, pStroke);
-            // copper pathways: main trace, L branch, pads + vias, a chip
+            // copper pathways: the traces route AROUND the cut-out —
+            // a run in from the centre, a run out to the rim, a branch
+            pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(u * 0.0052f);
             pStroke.setColor(Color.argb((int) (225 * alpha), 0xC4, 0x7E, 0x4A));
             float t1x = ox + (float) bx * R * 0.16f, t1y = oy + (float) by * R * 0.16f;
-            float t2x = ox + (float) bx * R * 0.80f, t2y = oy + (float) by * R * 0.80f;
-            c.drawLine(t1x, t1y, t2x, t2y, pStroke);
-            float b0x = ox + (float) bx * R * 0.44f, b0y = oy + (float) by * R * 0.44f;
-            float b1x = b0x + (float) qx * R * 0.16f, b1y = b0y + (float) qy * R * 0.16f;
-            float b2x = b1x + (float) bx * R * 0.20f, b2y = b1y + (float) by * R * 0.20f;
+            float tMx = ox + (float) bx * R * 0.40f, tMy = oy + (float) by * R * 0.40f;
+            float tNx = ox + (float) bx * R * 0.76f, tNy = oy + (float) by * R * 0.76f;
+            float t2x = ox + (float) bx * R * 0.86f, t2y = oy + (float) by * R * 0.86f;
+            c.drawLine(t1x, t1y, tMx, tMy, pStroke);
+            c.drawLine(tNx, tNy, t2x, t2y, pStroke);
+            float b0x = ox + (float) bx * R * 0.80f, b0y = oy + (float) by * R * 0.80f;
+            float b1x = b0x + (float) qx * R * 0.10f, b1y = b0y + (float) qy * R * 0.10f;
+            float b2x = b1x + (float) bx * R * 0.08f, b2y = b1y + (float) by * R * 0.08f;
             c.drawLine(b0x, b0y, b1x, b1y, pStroke);
             c.drawLine(b1x, b1y, b2x, b2y, pStroke);
             pStroke.setStrokeWidth(u * 0.0016f);
             pStroke.setColor(Color.argb((int) (200 * alpha), 0xF0, 0xC0, 0x8A));
-            c.drawLine(t1x, t1y, t2x, t2y, pStroke);
+            c.drawLine(t1x, t1y, tMx, tMy, pStroke);
+            c.drawLine(tNx, tNy, t2x, t2y, pStroke);
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (230 * alpha), 0xC4, 0x7E, 0x4A));
             c.drawCircle(t1x, t1y, u * 0.0085f, p);
@@ -1037,6 +1122,7 @@ public class GearworksView extends View implements SensorEventListener {
             c.rotate((float) Math.toDegrees(bis + rot));
             p.setColor(Color.argb((int) (235 * alpha), 0x12, 0x15, 0x19));
             c.drawRect(-R * 0.046f, -R * 0.024f, R * 0.046f, R * 0.024f, p);
+            pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(1f, u * 0.0014f));
             pStroke.setColor(Color.argb((int) (200 * alpha), 0xC4, 0x7E, 0x4A));
             for (int pn = -1; pn <= 1; pn++) {
@@ -1044,20 +1130,6 @@ public class GearworksView extends View implements SensorEventListener {
                 c.drawLine(R * 0.046f, pn * R * 0.014f, R * 0.060f, pn * R * 0.014f, pStroke);
             }
             c.restore();
-            // gear cluster built into alternating plates, always spinning
-            if (i % 2 == 0) {
-                float gx2 = ox + (float) bx * R * 0.60f, gy2 = oy + (float) by * R * 0.60f;
-                p.setStyle(Paint.Style.FILL);
-                p.setColor(Color.argb((int) (235 * alpha), 0x14, 0x17, 0x1B));
-                c.drawCircle(gx2, gy2, R * 0.150f, p);
-                pStroke.setStyle(Paint.Style.STROKE);
-                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
-                pStroke.setColor(Color.argb((int) (210 * alpha), 0x9F, 0xB4, 0xC8));
-                c.drawCircle(gx2, gy2, R * 0.150f, pStroke);
-                drawBrassGear(c, gx2, gy2, R * 0.112f, t * 46 + i * 40, alpha);
-                float px2 = gx2 + (float) qx * R * 0.205f, py2 = gy2 + (float) qy * R * 0.205f;
-                drawBrassGear(c, px2, py2, R * 0.066f, -t * 78 + i * 25, alpha);
-            }
             if (i == 3) {
                 // a live status window set into this plate
                 c.save();
@@ -1081,6 +1153,22 @@ public class GearworksView extends View implements SensorEventListener {
                 c.drawText("BAT " + (battPct >= 0 ? battPct + "%" : "--"), -lw / 2 + u * 0.012f, lh * 0.62f, p);
                 p.setTypeface(android.graphics.Typeface.DEFAULT);
                 c.restore();
+            }
+            if (i != 3) {
+                // the cut-out's edge: shadowed inner wall up top, a
+                // bright bevel catching the light along the bottom
+                float hx2 = ox + (float) bx * R * 0.58f, hy2 = oy + (float) by * R * 0.58f;
+                RectF hole = new RectF(hx2 - R * 0.155f, hy2 - R * 0.155f, hx2 + R * 0.155f, hy2 + R * 0.155f);
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f));
+                pStroke.setColor(Color.argb((int) (170 * alpha), 0x2A, 0x2D, 0x31));
+                c.drawArc(hole, 0, 360, false, pStroke);
+                pStroke.setStrokeWidth(u * 0.0075f);
+                pStroke.setColor(Color.argb((int) (190 * alpha), 0x05, 0x06, 0x07));
+                c.drawArc(hole, 195, 130, false, pStroke);
+                pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0028f));
+                pStroke.setColor(Color.argb((int) (235 * alpha), 0xFF, 0xFF, 0xFF));
+                c.drawArc(hole, 20, 125, false, pStroke);
             }
             // status LED near the rim
             float lx = ox + (float) bx * R * 0.90f, ly = oy + (float) by * R * 0.90f;

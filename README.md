@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.35 — gear wells
+
+Jeff: more gears, more detail, real holes. Five of the six
+plates now have a true cut-out punched through the face,
+opening into a machined well with a three-gear train inside
+— brass main gear, steel pinion, copper idler, turning at
+meshing ratios, partly disappearing under the plate like
+real machinery. The gears are newly detailed: trapezoidal
+teeth, lightening holes, hub bolts, jewel centres. The
+cut-out edge is bevelled (dark inner wall, bright lower
+lip), and the copper traces now route around the hole. The
+sixth plate keeps its status LCD.
+
 ## v0.34 — no flicker
 
 Jeff's call: every flicker source is out. The light band
