@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.37 — fewer small gears near the middle
+
+Jeff on v0.36: the pattern's good, the gears are good — just
+too many small gears crowding the middle of the dome. Cut: the
+small inner surface gear is gone from every plate, and the
+small inner bay now survives only on plate 3 (the LCD plate,
+where it's that plate's one cut-out). The middle of the dome
+breathes now — big bays, face gears, the heart gear and the
+breech cap carry the centre.
+
 ## v0.36 — every plate its own machine
 
 Jeff, pointing at the hybrid phone/watch backgrounds: build the

@@ -879,11 +879,12 @@ public class GearworksView extends View implements SensorEventListener {
             dBayMat[i][1] = (i + 2) % 3;
             dBayStyle[i][1] = (i + 1) % 2;
             if (i == 3) dBayR[i][0] = 0f;   // plate 3's big slot is the LCD
+            if (i != 3) dBayR[i][1] = 0f;   // v0.37: Jeff — fewer small gears near the middle
             dSfD[i][0] = 0.815f; dSfP[i][0] = (i % 2 == 0 ? 1 : -1) * (0.12f + drnd() * 0.03f);
             dSfR[i][0] = 0.055f + drnd() * 0.028f;
             dSfSpd[i][0] = 26f + drnd() * 30f;
             dSfD[i][1] = 0.21f; dSfP[i][1] = (i % 2 == 0 ? -1 : 1) * (0.07f + drnd() * 0.03f);
-            dSfR[i][1] = 0.038f + drnd() * 0.008f;
+            dSfR[i][1] = 0f;   // v0.37: was the small gear near the middle — cut
             dSfSpd[i][1] = 34f + drnd() * 30f;
         }
     }
@@ -1179,6 +1180,7 @@ public class GearworksView extends View implements SensorEventListener {
             // v0.36: hollow gears riding ON the face — each plate's own
             // sizes, spots, materials and speeds
             for (int s = 0; s < 2; s++) {
+                if (dSfR[i][s] <= 0f) continue;
                 float sr = R * dSfR[i][s];
                 float scx = ox + (float) bx * R * dSfD[i][s] + (float) qx * R * dSfP[i][s];
                 float scy = oy + (float) by * R * dSfD[i][s] + (float) qy * R * dSfP[i][s];
