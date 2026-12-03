@@ -5,6 +5,15 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.38 — no arch line over the display
+
+Jeff: remove the white arch line over the display on its dome
+panel. That was the inner engraved ring (0.44R) — its pale lip
+arced right along the display window's inner edge on plate 3.
+That ring segment is now skipped on the display plate only;
+the other five plates keep both rings, and plate 3 keeps its
+outer ring, so the closed dome still reads as one surface.
+
 ## v0.37 — fewer small gears near the middle
 
 Jeff on v0.36: the pattern's good, the gears are good — just

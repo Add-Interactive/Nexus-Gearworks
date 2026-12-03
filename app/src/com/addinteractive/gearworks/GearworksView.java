@@ -1167,6 +1167,7 @@ public class GearworksView extends View implements SensorEventListener {
             // so the closed dome still reads as one machined surface
             pStroke.setStyle(Paint.Style.STROKE);
             for (int rg = 0; rg < 2; rg++) {
+                if (i == 3 && rg == 0) continue;   // v0.38: Jeff — no arch line over the display
                 float rr = rg == 0 ? R * 0.44f : R * 0.86f;
                 pStroke.setStrokeWidth(u * 0.0038f);
                 pStroke.setColor(Color.argb((int) (120 * alpha), 0x1E, 0x21, 0x24));
