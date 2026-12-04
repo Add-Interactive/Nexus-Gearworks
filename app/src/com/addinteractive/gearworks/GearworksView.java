@@ -4269,7 +4269,7 @@ public class GearworksView extends View implements SensorEventListener {
         GearShell sh;
         float[] m;
         if (frameKind == 0) {
-            if (bigShell == null) bigShell = makeShell(33, 48, 0.46f, 0.040f, 0.115f,
+            if (bigShell == null) bigShell = makeShell(33, 48, 0.3975f, 0.040f, 0.115f,
                     0.128f, 0.118f, 0.108f, 9f, 0.100f, 7, 4);
             sh = bigShell;
             m = matMul(axisAngle(0.9f, 0.35f, 0.55f, t * 0.045), rotM);

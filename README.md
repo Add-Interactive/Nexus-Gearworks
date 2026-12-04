@@ -5,6 +5,14 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.57 — the big shell pulls in
+
+Jeff: shrink the outside shell 50% closer to the ball inside
+it. The big shell's orbit moves from 0.46 to 0.3975 of the
+hub radius — exactly half the old gap to the outer ball —
+so the four shells nest tighter, more like one deep machine
+than four separate rings.
+
 ## v0.56 — four balls deep
 
 Jeff: the gear balls get two more shells — a larger one
