@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.49 — word patterns for the 8-Ball
+
+Long-press the blue 8 button and a menu opens: the ball can
+speak in different word patterns now. Jeff asked for good
+advice and bad advice for a breakup first, plain good advice,
+and ten situations that come up amongst friends — each with
+its own 18 phrases, still rolled on the D18: Classic 8-Ball,
+Breakup (Good Advice), Breakup (Bad Advice), Crush & Texting,
+Money & Lending, Going Out Tonight, The Job, Friend Drama,
+Food Run, One More Game, Tattoo or Haircut, Saying Sorry.
+Picking one wakes the ball in that voice (its name shows on
+the 8 face) and the choice is remembered.
+
 ## v0.48 — the Magic 8-Ball
 
 Jeff's fun one: a new button above and a little to the left of

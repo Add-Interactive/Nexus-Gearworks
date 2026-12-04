@@ -128,6 +128,160 @@ public class GearworksView extends View implements SensorEventListener {
         "DO NOT COUNT ON IT", "MY REPLY IS NO", "OUTLOOK NOT SO GOOD",
         "VERY DOUBTFUL", "ABSOLUTELY NOT"
     };
+    // v0.49: word patterns — long-press the 8-ball button and
+    // pick whose voice the ball speaks in. Ten situations that
+    // come up amongst friends; the breakup gets two editions.
+    private static final String[] PACK_BREAKUP_GOOD = {
+        "GIVE IT TIME", "DELETE THE NUMBER", "TALK TO YOUR FRIENDS", "NO TEXTING TONIGHT",
+        "YOU WILL HEAL", "CRY IT OUT, THEN REST", "ONE DAY AT A TIME", "BLOCK AND BREATHE",
+        "WRITE IT, DON'T SEND IT", "EAT A REAL MEAL", "GO FOR A WALK", "THE PAIN WILL PASS",
+        "LEAN ON YOUR PEOPLE", "NO DRUNK TEXTS", "YOU DESERVED BETTER", "START ONE NEW THING",
+        "BE KIND TO YOURSELF", "BETTER DAYS ARE COMING"
+    };
+    private static final String[] PACK_BREAKUP_BAD = {
+        "TEXT YOUR EX AT 2AM", "DRIVE BY THEIR HOUSE", "GET A REVENGE HAIRCUT", "BUY A MOTORCYCLE",
+        "MATCHING TATTOO, DO IT", "SEND THE 9-PART TEXT", "DATE THEIR BEST FRIEND", "STALK THE NEW PARTNER",
+        "WIN THEM BACK, BADLY", "POST THE CRYPTIC STORY", "KEEP THE HOODIE HOSTAGE", "SHOW UP UNINVITED",
+        "ASK THE GROUP CHAT", "DOUBLE TEXT. TRIPLE TEXT", "GET BANGS. TONIGHT", "REBOUND AT RECORD SPEED",
+        "CHECK THEIR LOCATION", "ONE MORE TALK, SURE"
+    };
+    private static final String[] PACK_CRUSH = {
+        "SEND THE TEXT", "WAIT ONE HOUR", "THEY LIKE YOU BACK", "PLAY IT COOL",
+        "DOUBLE TEXT, IT'S FINE", "ASK THEM OUT ALREADY", "THE SIGNS ARE GOOD", "DON'T OVERTHINK IT",
+        "BE HONEST, BE BRIEF", "THAT EMOJI? SEND IT", "COOL IT FOR TODAY", "CALL, DON'T TEXT",
+        "THEY'RE JUST BUSY", "MAKE THE FIRST MOVE", "READ IT ONCE, REPLY", "SLOW DOWN, SPEEDSTER",
+        "DESTINY SAYS TEXT", "ASK IN PERSON"
+    };
+    private static final String[] PACK_MONEY = {
+        "LEND HALF, NOT ALL", "THAT'S A NO", "ONLY WHAT YOU CAN LOSE", "GET IT IN WRITING",
+        "YOUR WALLET SAYS NO", "SPLIT IT, ALWAYS", "BUY IT. YOU'LL SMILE", "WAIT 24 HOURS",
+        "THE STARS SAY SAVE", "TREAT YOURSELF, SMALL", "ASK: NEED OR WANT?", "NO LOANS BETWEEN FRIENDS",
+        "THE GEARS SAY BUDGET", "SKIP IT THIS WEEK", "INVEST IN THE SNACKS", "CHECK YOUR BALANCE FIRST",
+        "FUTURE YOU SAYS THANKS", "ONE, NOT THE WHOLE SET"
+    };
+    private static final String[] PACK_GOING_OUT = {
+        "GO. NO REGRETS", "STAY IN, RECHARGE", "ONE HOUR, THEN DECIDE", "THE NIGHT SAYS YES",
+        "YOUR COUCH MISSES YOU", "RALLY THE GROUP", "GO, BUT EASY DOES IT", "BEST NIGHT EVER LOADING",
+        "DANCE FLOOR CALLING", "PJ'S WIN TONIGHT", "GO FOR THE STORY", "HALF IN: DINNER ONLY",
+        "THE MOON SAYS GO", "LET TOMORROW-YOU DECIDE", "BRING THE GOOD SHOES", "STAY HOME, NO FOMO",
+        "SAY YES TO THE PLAN", "ONE DRINK, THEN WATER"
+    };
+    private static final String[] PACK_JOB = {
+        "UPDATE THE RESUME", "ASK FOR THE RAISE", "DON'T QUIT BY TEXT", "SLEEP ON IT FIRST",
+        "THE BOSS ALREADY KNOWS", "TAKE THE DAY OFF", "NEW JOB ENERGY: YES", "STAY, BUT SET BOUNDARIES",
+        "SEND THE EMAIL MONDAY", "YOUR WORK SPEAKS LOUD", "NOT WORTH THE STRESS", "PLAN THE EXIT QUIETLY",
+        "ASK A MENTOR FIRST", "THE GEARS SAY GROW", "FRIDAY IS NOT QUIT DAY", "NEGOTIATE, DON'T BEG",
+        "TRUST YOUR GUT HERE", "ONE MORE WEEK, THEN SEE"
+    };
+    private static final String[] PACK_DRAMA = {
+        "STAY OUT OF IT", "HEAR BOTH SIDES", "NOT YOUR CIRCUS", "TELL THEM, GENTLY",
+        "THE GROUP CHAT KNOWS", "KEEP THE SECRET", "LOYALTY: PICK PEACE", "DON'T TAKE SIDES",
+        "CALL THEM, NOT TEXT", "LET IT COOL DOWN", "MEDIATE WITH SNACKS", "SOME TEA STAYS UNSPILT",
+        "BE THE BIGGER FRIEND", "ASK WHAT THEY NEED", "TIME WILL SORT IT", "DON'T REPEAT THAT STORY",
+        "HUGS BEFORE HOT TAKES", "THE SQUAD SURVIVES THIS"
+    };
+    private static final String[] PACK_FOOD = {
+        "TACOS. ALWAYS TACOS", "GET THE FRIES TOO", "COOK WHAT YOU HAVE", "PIZZA IS THE ANSWER",
+        "ONE MORE SLICE, YES", "THE FRIDGE SAYS NO", "RAMEN, FANCY IT UP", "DESSERT FIRST, REBEL",
+        "DRIVE-THRU DESTINY", "SHARE, DON'T DOUBLE-DIP", "YOUR WALLET SAYS SOUP", "BREAKFAST FOR DINNER",
+        "THE SNACK DRAWER CALLS", "ORDER THE SPECIAL", "EAT BEFORE YOU DECIDE", "LEFTOVERS, LEVEL THEM UP",
+        "ICE CREAM: MEDICINAL", "ASK THE GROUP, VOTE FAST"
+    };
+    private static final String[] PACK_GAME = {
+        "ONE MORE. FAMOUS LAST", "LOG OFF, CHAMPION", "THE LOBBY NEEDS YOU", "SLEEP IS THE REAL WIN",
+        "RUN IT BACK", "YOUR TEAM SAYS STAY", "QUIT WHILE YOU'RE UP", "JUST THE DAILY, THEN",
+        "THE BOSS FIGHT WAITS", "ONE MORE TURNS TO FIVE", "GG - GO TO BED", "THE GRIND IS REAL",
+        "VICTORY NEEDS REST TOO", "QUEUE UP, BRAVE ONE", "TOMORROW'S RANKED: SAME", "HYDRATE, THEN DECIDE",
+        "THE SQUAD SAYS ONE MORE", "CLOSE IT MID-WIN, ICONIC"
+    };
+    private static final String[] PACK_TATTOO = {
+        "SLEEP ON IT A WEEK", "THE DESIGN? PERFECT", "SMALLER THAN YOU THINK", "ASK YOUR BARBER FIRST",
+        "DO IT. OWN IT", "NOT THE FACE. EVER", "THE GEARS SAY INK IT", "WAIT FOR PAYDAY",
+        "MATCHING? THINK TWICE", "YOUR MOM WILL KNOW", "TEMPORARY FIRST, TEST IT", "BOLD IS YOUR BRAND",
+        "THE PLACEMENT IS WRONG", "BOOK THE GOOD ARTIST", "HAIR: YES. NECK TATTOO: NO", "YOU'LL ROCK IT",
+        "BRING AN HONEST FRIEND", "FUTURE PHOTOS SAY WAIT"
+    };
+    private static final String[] PACK_SORRY = {
+        "SAY IT TODAY", "SHORT AND SINCERE", "NO 'BUT' AFTER SORRY", "BRING THEIR FAVOURITE SNACK",
+        "OWN IT, ALL OF IT", "A CALL BEATS A TEXT", "THEY ALREADY MISS YOU", "DON'T WAIT FOR THEM",
+        "SORRY PLUS CHANGE = REAL", "HUG IT OUT AFTER", "WRITE IT BY HAND", "THE FIRST MOVE IS YOURS",
+        "LISTEN MORE THAN TALK", "IT'S NOT TOO LATE", "SKIP THE EXCUSES", "COFFEE. YOUR TREAT",
+        "THE SQUAD NEEDS YOU TWO", "BRAVE IS THE WAY"
+    };
+    private static final String[] EIGHT_PACK_NAMES = {
+        "CLASSIC 8-BALL", "BREAKUP - GOOD ADVICE", "BREAKUP - BAD ADVICE", "CRUSH & TEXTING",
+        "MONEY & LENDING", "GOING OUT TONIGHT", "THE JOB", "FRIEND DRAMA",
+        "FOOD RUN", "ONE MORE GAME", "TATTOO OR HAIRCUT", "SAYING SORRY"
+    };
+    private static final String[][] EIGHT_PACKS = {
+        null, PACK_BREAKUP_GOOD, PACK_BREAKUP_BAD, PACK_CRUSH, PACK_MONEY, PACK_GOING_OUT,
+        PACK_JOB, PACK_DRAMA, PACK_FOOD, PACK_GAME, PACK_TATTOO, PACK_SORRY
+    };
+    private boolean eightMenu = false, eightLongFired = false, eightPackLoaded = false;
+    private long eightDownMs = 0;
+    private float eightDownX = 0, eightDownY = 0;
+    private int eightPack = 0;
+
+    private void ensureEightPack() {
+        if (eightPackLoaded) return;
+        eightPackLoaded = true;
+        eightPack = prefs().getInt("eight_pack", 0);
+        if (eightPack < 0 || eightPack >= EIGHT_PACK_NAMES.length) eightPack = 0;
+    }
+
+    private String[] eightPackAnswers() {
+        ensureEightPack();
+        String[] pk = EIGHT_PACKS[eightPack];
+        return pk != null ? pk : EIGHT_ANSWERS;
+    }
+
+    private float eightMenuW() { return Math.min(W * 0.82f, u * 0.88f); }
+    private float eightMenuRowH() { return u * 0.082f; }
+    private float eightMenuH() { return u * 0.088f + EIGHT_PACK_NAMES.length * eightMenuRowH() + u * 0.036f; }
+    private float eightMenuLeft() { return (W - eightMenuW()) / 2f; }
+    private float eightMenuTop() { return H * 0.5f - eightMenuH() / 2f; }
+
+    private void drawEightMenu(Canvas c) {
+        if (!eightMenu) return;
+        ensureEightPack();
+        float mw = eightMenuW(), mh = eightMenuH(), ml = eightMenuLeft(), mt = eightMenuTop();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(0x59030A18);
+        c.drawRect(0, 0, W, H, p);
+        RectF panel = new RectF(ml, mt, ml + mw, mt + mh);
+        p.setColor(0xF50A1626);
+        c.drawRoundRect(panel, u * 0.028f, u * 0.028f, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.003f));
+        pStroke.setColor(0xFF2A6FBF);
+        c.drawRoundRect(panel, u * 0.028f, u * 0.028f, pStroke);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(u * 0.026f);
+        p.setColor(0xFF9FD8FF);
+        c.drawText("8-BALL WORD PATTERNS", W / 2f, mt + u * 0.058f, p);
+        float rh = eightMenuRowH();
+        for (int i = 0; i < EIGHT_PACK_NAMES.length; i++) {
+            float rt = mt + u * 0.088f + i * rh;
+            if (i == eightPack) {
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(0xFF17457E);
+                c.drawRoundRect(new RectF(ml + u * 0.014f, rt + u * 0.006f, ml + mw - u * 0.014f, rt + rh - u * 0.006f), u * 0.016f, u * 0.016f, p);
+            }
+            p.setTypeface(android.graphics.Typeface.DEFAULT);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTextSize(u * 0.027f);
+            p.setColor(i == eightPack ? 0xFFFFFFFF : 0xFFB9D9F2);
+            c.drawText(EIGHT_PACK_NAMES[i], ml + u * 0.045f, rt + rh * 0.64f, p);
+            p.setTypeface(android.graphics.Typeface.MONOSPACE);
+            p.setTextAlign(Paint.Align.RIGHT);
+            p.setTextSize(u * 0.020f);
+            p.setColor(0xFF7FA8D9);
+            c.drawText("D18", ml + mw - u * 0.045f, rt + rh * 0.62f, p);
+        }
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
     // v0.40: dome sound — every effect synthesized in code as PCM,
     // no audio files. Mechanical travel, clamp locks, steam release.
     private short[] sfxTick, sfxThunk, sfxTravelClose, sfxTravelOpen, sfxLock, sfxUnlock, sfxSteam;
@@ -507,7 +661,7 @@ public class GearworksView extends View implements SensorEventListener {
         long now = SystemClock.uptimeMillis();
         if (mag > 27.0 && now - lastShakeMs > 900) {
             lastShakeMs = now;
-            eightAnswer = eightRnd.nextInt(EIGHT_ANSWERS.length);
+            eightAnswer = eightRnd.nextInt(eightPackAnswers().length);
             eightRolling = true;
             eightRevealMs = now + 5000;
         }
@@ -711,7 +865,7 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
         drawUi(c, t);
-
+        drawEightMenu(c);
         if (running) postInvalidateDelayed(16);
     }
 
@@ -1000,6 +1154,14 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     private void drawEightButton(Canvas c) {
+        // v0.49: hold the button and the word-pattern menu opens
+        if (eightDownMs > 0 && !eightLongFired
+                && SystemClock.uptimeMillis() - eightDownMs > 550) {
+            eightLongFired = true;
+            eightMenu = true;
+            ensureSfx();
+            playSfx(sfxTick, 0.5f, 1.1f);
+        }
         float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
         eightX = W * 0.335f; eightY = H * 0.878f;
         if (a <= 0.01f) return;
@@ -1107,7 +1269,7 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setStrokeWidth(Math.max(1.5f, u * 0.003f));
             pStroke.setColor(Color.argb((int) (160 * ea * fade), 0x9F, 0xD8, 0xFF));
             c.drawCircle(kx, ky, wr, pStroke);
-            String ans = EIGHT_ANSWERS[eightAnswer];
+            String ans = eightPackAnswers()[eightAnswer];
             p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
             p.setTextAlign(Paint.Align.CENTER);
             p.setTextSize(R * 0.105f);
@@ -1139,7 +1301,11 @@ public class GearworksView extends View implements SensorEventListener {
             p.setTypeface(android.graphics.Typeface.MONOSPACE);
             p.setTextSize(R * 0.068f);
             p.setColor(Color.argb((int) (210 * ea), 0x9F, 0xD8, 0xFF));
-            c.drawText("ASK - THEN SHAKE", kx, ky + R * 0.78f, p);
+            c.drawText("ASK - THEN SHAKE", kx, ky + R * 0.70f, p);
+            p.setTextSize(R * 0.052f);
+            p.setColor(Color.argb((int) (170 * ea), 0x7F, 0xA8, 0xD9));
+            ensureEightPack();
+            c.drawText(EIGHT_PACK_NAMES[eightPack], kx, ky + R * 0.85f, p);
         }
         p.setTypeface(android.graphics.Typeface.DEFAULT);
         p.setTextAlign(Paint.Align.LEFT);
@@ -5706,6 +5872,7 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     public boolean closeUiIfOpen() {
+        if (eightMenu) { eightMenu = false; return true; }
         if (termExpanded) { termExpanded = false; return true; }
         if (!termWins.isEmpty()) { termWins.remove(termWins.size() - 1); releaseSensorsIfUnused(); return true; }
         if (drawerL || drawerR) { drawerL = false; drawerR = false; return true; }
@@ -5737,6 +5904,14 @@ public class GearworksView extends View implements SensorEventListener {
                 touchDown = true;
                 downTimeMs = SystemClock.uptimeMillis();
                 longPressFired = false;
+                // v0.49: an open 8-ball menu swallows the touch;
+                // the button tracks its own press for long-press
+                if (eightMenu) return true;
+                if (uiProg > 0.5f && hubProg < 0.3f && eightX > 0
+                        && Math.hypot(x - eightX, y - eightY) < u * 0.085f) {
+                    eightDownMs = downTimeMs; eightLongFired = false;
+                    eightDownX = x; eightDownY = y;
+                }
                 // v0.27: terminal windows sit on top — drag by title,
                 // × closes, body brings to front and swallows the touch
                 winDrag = null;
@@ -5774,6 +5949,8 @@ public class GearworksView extends View implements SensorEventListener {
                 if (bankDrag) swLastInteractMs = SystemClock.uptimeMillis();
                 return true;
             case MotionEvent.ACTION_MOVE:
+                if (eightMenu) return true;
+                if (eightDownMs > 0 && Math.hypot(x - eightDownX, y - eightDownY) > u * 0.06f) eightDownMs = 0;
                 if (winDrag != null) {
                     winDrag.x = clamp(x - winDragDx, -winDrag.w * 0.4f, W - winDrag.w * 0.6f);
                     winDrag.y = clamp(y - winDragDy, 0, H - u * 0.06f);
@@ -5848,10 +6025,37 @@ public class GearworksView extends View implements SensorEventListener {
                         }
                         return true;
                     }
+                    // v0.49: the word-pattern menu eats the tap —
+                    // a row picks the pack (and wakes the ball),
+                    // anywhere else just closes it
+                    if (eightMenu) {
+                        float ml2 = eightMenuLeft(), mt2 = eightMenuTop();
+                        float rh2 = eightMenuRowH();
+                        boolean picked = false;
+                        if (x >= ml2 && x <= ml2 + eightMenuW() && y >= mt2 && y <= mt2 + eightMenuH()) {
+                            int ri = (int) ((y - mt2 - u * 0.088f) / rh2);
+                            if (ri >= 0 && ri < EIGHT_PACK_NAMES.length) {
+                                ensureEightPack();
+                                eightPack = ri;
+                                prefs().edit().putInt("eight_pack", ri).apply();
+                                eightAnswer = -1;
+                                eightRolling = false;
+                                picked = true;
+                            }
+                        }
+                        eightMenu = false;
+                        if (picked && !eightOn) toggleEight();
+                        return true;
+                    }
                     // v0.48: the 8-ball button — above and a little
                     // left of the E-stop, level with the ticker
                     if (uiProg > 0.5f && hubProg < 0.3f && eightX > 0
                             && Math.hypot(x - eightX, y - eightY) < u * 0.085f) {
+                        if (eightLongFired) {
+                            eightDownMs = 0; eightLongFired = false;
+                            return true;
+                        }
+                        eightDownMs = 0;
                         toggleEight();
                         return true;
                     }
