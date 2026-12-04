@@ -1138,7 +1138,7 @@ public class GearworksView extends View implements SensorEventListener {
     // the light comes from behind it, a pale halo and a lit rim.
     private void drawFxButton(Canvas c) {
         float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
-        fxX = W * 0.335f; fxY = H * 0.7772f;   // v0.59: Jeff — down ~10px
+        fxX = W * 0.335f; fxY = H * 0.7814f;   // v0.59 + v0.61: Jeff — down ~10px, then ~10 more
         if (a <= 0.01f) return;
         float ex = fxX, ey = fxY;
         long now = SystemClock.uptimeMillis();
@@ -4026,7 +4026,12 @@ public class GearworksView extends View implements SensorEventListener {
         // partial alpha/size forever once the hub grew to 21+.)
         int nPods = slots.size() + 1;
         float ip = clamp(e * (1f + nPods * 0.055f) - i * 0.055f, 0f, 1f);
-        ip *= (1f - fxProg);   // v0.58: SHOWTIME fades the icons out
+        // v0.58: SHOWTIME fades the icons out — but v0.61: the
+        // nine-dot pod is the door to the Control Hub, so it
+        // only dims halfway and stays tappable; Jeff got locked
+        // out of the hub with FX on and no icons in sight
+        if (s.isApps) ip *= (1f - fxProg * 0.55f);
+        else ip *= (1f - fxProg);
         if (ip <= 0.01f) { s.x = -9999; s.front = false; return; }
         float bp = 1f;
         if (s.bornMs > 0) {

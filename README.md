@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.61 — the door stays open in SHOWTIME
+
+Jeff's screenshot showed the trap: with SHOWTIME running the
+icons fade out completely, nine-dot pod included — and that
+pod is the only door to the Control Hub, so the display tiles
+and terminal windows were unreachable. The nine-dot pod now
+only dims halfway during SHOWTIME and stays tappable; every
+other icon still fades out fully for the show. Also in this
+build: the black FX button drops another ~10px, per Jeff.
+
 ## v0.60 — one-tap cinemas
 
 Jeff could not find the terminal windows — they were buried
