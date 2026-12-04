@@ -1228,12 +1228,8 @@ public class GearworksView extends View implements SensorEventListener {
         p.setColor(Color.argb((int) (16 * fp), 0xBF, 0xF2, 0xFF));
         c.drawPath(core, p);
         pStroke.setStyle(Paint.Style.STROKE);
-        for (int k = 0; k < 3; k++) {
-            float ph = (float) ((t * 0.22 + k / 3.0) % 1.0);
-            pStroke.setStrokeWidth(Math.max(1.5f, u * 0.004f * (1f - ph)));
-            pStroke.setColor(Color.argb((int) (120 * fp * (1f - ph)), 0x7F, 0xE8, 0xFF));
-            c.drawCircle(kx, ky, R * (0.25f + ph * 1.35f), pStroke);
-        }
+        // v0.64: Jeff — the pulse rings in the centre are out
+        // of the show too; shafts, motes, panels and sparks stay
         // v0.63: Jeff — the radar sweep is out of the show
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 26; i++) {

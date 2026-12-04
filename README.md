@@ -5,6 +5,13 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.64 — the pulse rings go too
+
+Jeff: the expanding pulse waves in the centre of the
+SHOWTIME spectacle are removed as well. The show is now
+light shafts, rising motes, the two live telemetry panels
+and drag sparks — the gear balls carry the centre.
+
 ## v0.63 — three cuts
 
 Jeff's trims: the centre hand that pointed at the day of the
