@@ -3040,6 +3040,7 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawCircle(kxR, ky, ringR * 0.60f, p);
         drawGearWell(c, kxL, ky, ea, t);
         drawGearBall(c, kxL, ky, ea, t, false);
+        drawInnerBall(c, kxL, ky, ea, t, false);
         // real-data gauge arcs over the glass (battery cyan, RAM violet)
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeCap(Paint.Cap.ROUND);
@@ -3066,6 +3067,7 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
         c.drawCircle(kxR, ky, ringR * 0.60f, pStroke);
         // v0.46: front half of the gear ball
+        drawInnerBall(c, kxL, ky, ea, t, true);
         drawGearBall(c, kxL, ky, ea, t, true);
         // v0.48: the Magic 8-Ball takes the centre when it's live
         if (eightOn) drawEightBall(c, kxL, ky, ea);
@@ -3954,6 +3956,125 @@ public class GearworksView extends View implements SensorEventListener {
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (200 * ea), 0x0A, 0x0F, 0x16));
             c.drawCircle(kx, ky, ringR * 0.020f, p);
+        }
+    }
+
+    // v0.54: the second ball — a smaller gear ball inside the
+    // first, tumbling the opposite way: its frame is the
+    // transpose (the inverse) of the sphere's own rotation,
+    // plus a slow counter-drift of its own
+    private float[] inDir, inRadF, inPhase, inSpin;
+    private int[] inStyle;
+    private int inN = 0;
+
+    private void initInnerBallGears() {
+        java.util.Random rnd = new java.util.Random(21);
+        final int N = 26;
+        final float orbit = 0.20f;
+        inDir = new float[N * 3];
+        inRadF = new float[N];
+        inPhase = new float[N];
+        inSpin = new float[N];
+        inStyle = new int[N];
+        int placed = 0, chain = 0;
+        while (placed < N) {
+            double sy = 1.0 - ((chain * 7 + 3) % 12) / 11.0 * 2.0;
+            double sr = Math.sqrt(Math.max(0, 1 - sy * sy));
+            double st = (chain * 7 + 3) * 2.399963;
+            float[] d = new float[]{(float) (Math.cos(st) * sr), (float) sy, (float) (Math.sin(st) * sr)};
+            float[] prev = null;
+            float rPrev = 0;
+            int len = 5 + rnd.nextInt(3);
+            int chainSign = (chain % 2 == 0) ? -1 : 1;
+            for (int k = 0; k < len && placed < N; k++) {
+                float r;
+                if (placed == 0) r = 0.058f;
+                else if (placed == 1) r = 0.052f;
+                else if (placed == 2) r = 0.047f;
+                else r = 0.018f + 0.040f * (float) Math.pow(rnd.nextFloat(), 1.3);
+                if (prev != null) {
+                    float step = (rPrev + r) * 0.90f / orbit;
+                    float[] rv = normF(rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1);
+                    float[] axis = normF(prev[1] * rv[2] - prev[2] * rv[1],
+                                         prev[2] * rv[0] - prev[0] * rv[2],
+                                         prev[0] * rv[1] - prev[1] * rv[0]);
+                    d = rotVecF(prev, axis, step);
+                }
+                inDir[placed * 3] = d[0]; inDir[placed * 3 + 1] = d[1]; inDir[placed * 3 + 2] = d[2];
+                inRadF[placed] = r;
+                inPhase[placed] = rnd.nextFloat() * 360f;
+                inSpin[placed] = chainSign * ((k % 2 == 0) ? 1f : -1f) * 11f * (0.07f / r);
+                inStyle[placed] = (r >= 0.026f && r <= 0.056f && placed % 3 == 2) ? (placed / 3) % 2 : -1;
+                prev = d; rPrev = r;
+                placed++;
+            }
+            chain++;
+        }
+        for (int pass = 0; pass < 3; pass++) {
+            for (int i = 0; i < N; i++) {
+                for (int j = i + 1; j < N; j++) {
+                    float ax = inDir[i * 3], ay = inDir[i * 3 + 1], az = inDir[i * 3 + 2];
+                    float bx = inDir[j * 3], by = inDir[j * 3 + 1], bz = inDir[j * 3 + 2];
+                    float dx = ax - bx, dy = ay - by, dz = az - bz;
+                    float chord = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    float minChord = (inRadF[i] + inRadF[j]) * 0.84f / orbit;
+                    if (chord < minChord && chord > 1e-4f) {
+                        float push = (minChord - chord) * 0.5f / chord;
+                        float[] na = normF(ax + dx * push, ay + dy * push, az + dz * push);
+                        float[] nb = normF(bx - dx * push, by - dy * push, bz - dz * push);
+                        inDir[i * 3] = na[0]; inDir[i * 3 + 1] = na[1]; inDir[i * 3 + 2] = na[2];
+                        inDir[j * 3] = nb[0]; inDir[j * 3 + 1] = nb[1]; inDir[j * 3 + 2] = nb[2];
+                    }
+                }
+            }
+        }
+        inN = placed;
+    }
+
+    private void drawInnerBall(Canvas c, float kx, float ky, float ea, double t, boolean front) {
+        if (rotM == null) return;
+        if (inDir == null) initInnerBallGears();
+        // the opposite tumble: transpose of the sphere's matrix
+        // (its inverse), with a slow counter-drift on top
+        float[] tr = new float[]{
+            rotM[0], rotM[3], rotM[6],
+            rotM[1], rotM[4], rotM[7],
+            rotM[2], rotM[5], rotM[8]};
+        float[] m = matMul(axisAngle(0.28f, 0.9f, 0.34f, -t * 0.06), tr);
+        final int NB = inN;
+        float[] px = new float[NB], py = new float[NB], pz = new float[NB];
+        for (int i = 0; i < NB; i++) {
+            double bx = inDir[i * 3], by = inDir[i * 3 + 1], bz = inDir[i * 3 + 2];
+            double x2 = m[0] * bx + m[1] * by + m[2] * bz;
+            double y2 = m[3] * bx + m[4] * by + m[5] * bz;
+            double z2 = m[6] * bx + m[7] * by + m[8] * bz;
+            double s = 1.0 / (1.0 - 0.42 * z2);
+            px[i] = (float) (x2 * s); py[i] = (float) (y2 * s); pz[i] = (float) z2;
+        }
+        Integer[] order = new Integer[NB];
+        for (int i = 0; i < NB; i++) order[i] = i;
+        java.util.Arrays.sort(order, (a, b) -> Float.compare(pz[a], pz[b]));
+        for (int oi = 0; oi < NB; oi++) {
+            int i = order[oi];
+            if ((pz[i] >= 0) != front) continue;
+            double s = 1.0 / (1.0 - 0.42 * pz[i]);
+            float gx = kx + px[i] * ringR * 0.20f;
+            float gy = ky + py[i] * ringR * 0.20f;
+            float size = inRadF[i];
+            float alpha = (float) (0.16 + 0.84 * (pz[i] + 1) / 2.0) * ea * 0.92f;
+            float squash = (float) Math.max(0.30, Math.abs(pz[i]));
+            float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
+            double bang = t * inSpin[i] + inPhase[i];
+            c.save();
+            c.translate(gx, gy);
+            c.rotate(phi);
+            c.scale((float) s, (float) (s * squash));
+            if (inStyle[i] < 0) {
+                drawDomeGear(c, 0, 0, ringR * size, bang, alpha, i % 3);
+            } else {
+                drawHollowGear(c, 0, 0, ringR * size, bang, alpha, i % 3, inStyle[i]);
+            }
+            c.restore();
         }
     }
 

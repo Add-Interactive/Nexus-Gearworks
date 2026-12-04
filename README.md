@@ -5,6 +5,18 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.54 — a second ball inside the first
+
+Jeff: a second sphere of gears inside the gear ball,
+spinning the opposite way. The inner ball carries 26 smaller
+gears (same connected chains, same hollow-and-solid mix) on a
+tighter orbit around the core gear, and its tumble is the
+mathematical opposite of the outer ball's — the inverse of
+the sphere's rotation, plus a slow counter-drift of its own.
+Drag the icons one way and the outer ball rolls with them
+while the inner ball rolls against them, two machines sharing
+one centre.
+
 ## v0.53 — the full connected ball, hollow gears too
 
 Jeff: more gears, all connected around the ball, and bring
