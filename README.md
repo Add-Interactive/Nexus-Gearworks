@@ -5,6 +5,18 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.53 — the full connected ball, hollow gears too
+
+Jeff: more gears, all connected around the ball, and bring
+in the thin hollow gears. The ball now carries 56 gears in
+longer chains (6-9 each) stepped tighter so rims overlap a
+touch and the train reads continuous all the way around, and
+about a third of the mid-size gears are the dome's thin hollow
+gears — pierced bands and spoked rings — while the pinions and
+the three heroes stay solid. The hollow bores are what keep
+the ball see-through at this density: you look through the
+gears as much as at them.
+
 ## v0.52 — the gear ball, connected
 
 Jeff: the ball of gears needs more detail and layering —

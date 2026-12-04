@@ -3822,6 +3822,7 @@ public class GearworksView extends View implements SensorEventListener {
     // gear counter-rotating against its chain neighbours like
     // a meshed train, sparse enough to see through the ball
     private float[] ballDir, ballRadF, ballPhase, ballSpin;
+    private int[] ballStyle;
     private int ballN = 0;
 
     private static float[] rotVecF(float[] v, float[] ax, float ang) {
@@ -3841,12 +3842,13 @@ public class GearworksView extends View implements SensorEventListener {
 
     private void initBallGears() {
         java.util.Random rnd = new java.util.Random(7);
-        final int N = 30;
+        final int N = 56;
         final float orbit = 0.335f;
         ballDir = new float[N * 3];
         ballRadF = new float[N];
         ballPhase = new float[N];
         ballSpin = new float[N];
+        ballStyle = new int[N];
         int placed = 0, chain = 0;
         while (placed < N) {
             double sy = 1.0 - ((chain * 5 + 2) % 12) / 11.0 * 2.0;
@@ -3855,16 +3857,16 @@ public class GearworksView extends View implements SensorEventListener {
             float[] d = new float[]{(float) (Math.cos(st) * sr), (float) sy, (float) (Math.sin(st) * sr)};
             float[] prev = null;
             float rPrev = 0;
-            int len = 4 + rnd.nextInt(3);
+            int len = 6 + rnd.nextInt(4);
             int chainSign = (chain % 2 == 0) ? 1 : -1;
             for (int k = 0; k < len && placed < N; k++) {
                 float r;
-                if (placed == 0) r = 0.108f;
-                else if (placed == 1) r = 0.097f;
-                else if (placed == 2) r = 0.089f;
-                else r = 0.034f + 0.078f * (float) Math.pow(rnd.nextFloat(), 1.4);
+                if (placed == 0) r = 0.104f;
+                else if (placed == 1) r = 0.094f;
+                else if (placed == 2) r = 0.086f;
+                else r = 0.030f + 0.072f * (float) Math.pow(rnd.nextFloat(), 1.35);
                 if (prev != null) {
-                    float step = (rPrev + r) * 0.94f / orbit;
+                    float step = (rPrev + r) * 0.90f / orbit;
                     float[] rv = normF(rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1);
                     float[] axis = normF(prev[1] * rv[2] - prev[2] * rv[1],
                                          prev[2] * rv[0] - prev[0] * rv[2],
@@ -3875,6 +3877,9 @@ public class GearworksView extends View implements SensorEventListener {
                 ballRadF[placed] = r;
                 ballPhase[placed] = rnd.nextFloat() * 360f;
                 ballSpin[placed] = chainSign * ((k % 2 == 0) ? 1f : -1f) * 14f * (0.07f / r);
+                // v0.53: mid-size gears in the mix are thin
+                // hollow gears — solid pinions and heroes stay
+                ballStyle[placed] = (r >= 0.042f && r <= 0.098f && placed % 3 == 2) ? (placed / 3) % 2 : -1;
                 prev = d; rPrev = r;
                 placed++;
             }
@@ -3889,7 +3894,7 @@ public class GearworksView extends View implements SensorEventListener {
                     float bx = ballDir[j * 3], by = ballDir[j * 3 + 1], bz = ballDir[j * 3 + 2];
                     float dx = ax - bx, dy = ay - by, dz = az - bz;
                     float chord = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
-                    float minChord = (ballRadF[i] + ballRadF[j]) * 0.80f / orbit;
+                    float minChord = (ballRadF[i] + ballRadF[j]) * 0.84f / orbit;
                     if (chord < minChord && chord > 1e-4f) {
                         float push = (minChord - chord) * 0.5f / chord;
                         float[] na = normF(ax + dx * push, ay + dy * push, az + dz * push);
@@ -3933,7 +3938,14 @@ public class GearworksView extends View implements SensorEventListener {
             c.translate(gx, gy);
             c.rotate(phi);
             c.scale((float) s, (float) (s * squash));
-            drawDomeGear(c, 0, 0, ringR * size, t * ballSpin[i] + ballPhase[i], alpha, i % 3);
+            double bang = t * ballSpin[i] + ballPhase[i];
+            if (ballStyle[i] < 0) {
+                drawDomeGear(c, 0, 0, ringR * size, bang, alpha, i % 3);
+            } else {
+                // v0.53: thin hollow gears in the mix — the open
+                // bore keeps the ball see-through at this density
+                drawHollowGear(c, 0, 0, ringR * size, bang, alpha, i % 3, ballStyle[i]);
+            }
             c.restore();
         }
         if (!front) {
