@@ -396,6 +396,8 @@ public class GearworksView extends View implements SensorEventListener {
     // perpendicular to the drag, so any icon can be pulled straight
     // to the front (the Ghost Lens rig). No clamps, no snap-back.
     private float[] rotM = null;
+    // v0.44: independent gimbal matrices for the two centre gears
+    private float[] gimA = null, gimB = null, prevRotM = null;
     private float spinAxX = 0, spinAxY = 1;
     private double spinVel = 0;
     private long lastSpinMs = 0;
@@ -421,6 +423,38 @@ public class GearworksView extends View implements SensorEventListener {
     private void applyRot(float ax, float ay, double ang) {
         if (rotM == null) rotM = matMul(axisAngle(0, 1, 0, 0.6), axisAngle(1, 0, 0, 0.35));
         rotM = matMul(axisAngle(ax, ay, 0, ang), rotM);
+    }
+
+    // v0.44: NASA gimbal behaviour for the two centre gears. Each
+    // gear rides its OWN gimbal matrix. Every frame the sphere's
+    // incremental rotation is measured and fed to both: gear A
+    // follows it straight, gear B gets it about a swapped axis,
+    // counter-rotating at 3/4 speed. Separate rotations, both
+    // driven by the same motion — like the concentric gimbal
+    // rings that keep a capsule stable in a spin.
+    private void tickGimbals() {
+        if (rotM == null) return;
+        if (prevRotM == null || gimA == null || gimB == null) {
+            gimA = rotM.clone();
+            gimB = matMul(axisAngle(1, 0, 0, 0.85), rotM); // seated at its own angle
+            prevRotM = rotM.clone();
+            return;
+        }
+        float[] D = new float[9]; // D = rotM * prevRotM^T
+        for (int r = 0; r < 3; r++)
+            for (int c = 0; c < 3; c++)
+                D[r * 3 + c] = rotM[r * 3] * prevRotM[c * 3]
+                        + rotM[r * 3 + 1] * prevRotM[c * 3 + 1]
+                        + rotM[r * 3 + 2] * prevRotM[c * 3 + 2];
+        double vx = D[7] - D[5], vy = D[2] - D[6], vz = D[3] - D[1];
+        double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
+        if (len > 1e-5) {
+            double th = Math.asin(Math.min(1.0, len / 2.0));
+            float ax = (float) (vx / len), ay = (float) (vy / len), az = (float) (vz / len);
+            gimA = matMul(axisAngle(ax, ay, az, th), gimA);
+            gimB = matMul(axisAngle(ay, ax, -az, -th * 0.75), gimB);
+        }
+        prevRotM = rotM.clone();
     }
     // hub gear cluster (v0.6): indices into gears[], scene pass skips them
     private int hubGearStart = -1;
@@ -2701,6 +2735,7 @@ public class GearworksView extends View implements SensorEventListener {
                 applyRot(0, 1, 0.0011); // idle cruise, only when left alone
             }
         }
+        tickGimbals();
         int n = slots.size() + (editProg > 0.03f ? 1 : 0);
         float podR = u * 0.058f * (n <= 12 ? 1f : Math.max(0.66f, 12.5f / n));
         float[] sx = new float[n], sy = new float[n], sz = new float[n];
@@ -2756,8 +2791,8 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
         c.drawCircle(kxR, ky, ringR * 0.60f, pStroke);
         // v0.42: front halves of the tumbling centre gears
-        drawOrbitGear(c, hubGearStart, ORBIT_A, kxL, ky, t, true);
-        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, kxL, ky, t, true);
+        drawOrbitGear(c, hubGearStart, ORBIT_A, gimA, kxL, ky, t, true);
+        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, gimB, kxL, ky, t, true);
         // front-half pods (tappable)
         for (int oi = 0; oi < n; oi++) {
             int i = order[oi];
@@ -3540,8 +3575,8 @@ public class GearworksView extends View implements SensorEventListener {
         // v0.42: the two centre gears (brass centre + copper mate)
         // ride the trackball rig — back halves draw here, front
         // halves after the sun (see drawOrbitGear)
-        drawOrbitGear(c, hubGearStart, ORBIT_A, kx, ky, t, false);
-        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, kx, ky, t, false);
+        drawOrbitGear(c, hubGearStart, ORBIT_A, gimA, kx, ky, t, false);
+        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, gimB, kx, ky, t, false);
     }
 
     // v0.42: Jeff — the two centre gears tumble in 3D around the
@@ -3554,14 +3589,15 @@ public class GearworksView extends View implements SensorEventListener {
     private static final double[] ORBIT_A = {0.52, -0.62, 0.59};
     private static final double[] ORBIT_B = {-0.66, 0.48, -0.58};
 
-    private void drawOrbitGear(Canvas c, int idx, double[] anchor, float kx, float ky, double t, boolean front) {
-        if (rotM == null || hubGearStart < 0) return;
+    private void drawOrbitGear(Canvas c, int idx, double[] anchor, float[] M, float kx, float ky, double t, boolean front) {
+        if (M == null) M = rotM;
+        if (M == null || hubGearStart < 0) return;
         double ax = anchor[0], ay = anchor[1], az = anchor[2];
         double al = Math.sqrt(ax * ax + ay * ay + az * az);
         ax /= al; ay /= al; az /= al;
-        double x2 = rotM[0] * ax + rotM[1] * ay + rotM[2] * az;
-        double y2 = rotM[3] * ax + rotM[4] * ay + rotM[5] * az;
-        double z2 = rotM[6] * ax + rotM[7] * ay + rotM[8] * az;
+        double x2 = M[0] * ax + M[1] * ay + M[2] * az;
+        double y2 = M[3] * ax + M[4] * ay + M[5] * az;
+        double z2 = M[6] * ax + M[7] * ay + M[8] * az;
         if ((z2 >= 0) != front) return;
         double s = 1.0 / (1.0 - 0.30 * z2);
         float gx = kx + (float) (x2 * ringR * 0.24 * s);

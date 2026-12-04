@@ -5,6 +5,22 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.44 — gimbal gears, like the NASA training rings
+
+Jeff refined the v0.42 pair: the two centre gears shouldn't be
+bolted to the sphere as one rigid piece — they should behave
+like gimbal rings, each rotating separately, both driven by
+the sphere's motion, the way the NASA trainer rings keep a
+capsule stable in a spin-out. Done: each gear now rides its
+own gimbal matrix. Every frame the sphere's incremental
+rotation is measured and fed to both gimbals — the brass gear
+follows it straight, the copper gear takes the same motion
+about a swapped axis, counter-rotating at three-quarter
+speed, and it starts life seated at its own angle. Spin the
+sphere hard and the two gears carve completely different
+paths around the sun while staying locked to your motion;
+even the idle cruise drifts them apart slowly.
+
 ## v0.43 — steam on Jeff's timing
 
 Jeff placed the steam precisely: on opening, nothing for the
