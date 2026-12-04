@@ -5,6 +5,18 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.47 — the hole is a real place
+
+Jeff asked for a cool realistic image to make the mechanical
+hole in the centre. Two were generated — a dark bolted shaft
+terraced with gears over a black vortex, and a cleaner watch
+well with ruby bearings and a glow at the bottom. The dark
+shaft won: it now sits clipped inside the hub glass as the
+well itself, vignetted into the rim, with the animated gear
+layers still turning in front of it and the gear ball
+tumbling over its depths. The other image is saved in art/
+if Jeff wants the swap.
+
 ## v0.46 — the gear ball: no more orrery
 
 Jeff cleared the centre out: sun, Earth and moon are gone.

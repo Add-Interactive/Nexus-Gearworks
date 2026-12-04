@@ -459,6 +459,7 @@ public class GearworksView extends View implements SensorEventListener {
     public GearworksView(Context ctx) {
         super(ctx);
         plate = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.plate);
+        holeBmp = BitmapFactory.decodeResource(ctx.getResources(), R.drawable.hole);
         sm = (SensorManager) ctx.getSystemService(Context.SENSOR_SERVICE);
     }
 
@@ -3408,17 +3409,44 @@ public class GearworksView extends View implements SensorEventListener {
     // gears in layers, and inside it a ball of eighteen solid
     // gears of different sizes riding the same trackball rig as
     // the icons, spinning around each other as it tumbles.
+    private Bitmap holeBmp;
+    private final RectF holeDst = new RectF();
+
     private void drawGearWell(Canvas c, float kx, float ky, float ea, double t) {
-        // the pit: a dark well the layers sink into
-        Shader pit = new RadialGradient(kx, ky, ringR * 0.585f,
-            new int[]{0xFF01040A, 0xFF061019, 0xFF0A1826},
-            new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
-        p.setStyle(Paint.Style.FILL);
-        p.setShader(pit);
-        p.setAlpha((int) (235 * ea));
-        c.drawCircle(kx, ky, ringR * 0.585f, p);
-        p.setShader(null);
-        p.setAlpha(255);
+        // v0.47: the pit is a REAL place now — a photoreal gear
+        // shaft (Jeff's pick of the generated pair) clipped into
+        // the glass, with a dark vignette to sink its edge. The
+        // animated layers still turn in front of it.
+        if (holeBmp != null) {
+            c.save();
+            Path clip = new Path();
+            clip.addCircle(kx, ky, ringR * 0.585f, Path.Direction.CW);
+            c.clipPath(clip);
+            holeDst.set(kx - ringR * 0.60f, ky - ringR * 0.60f, kx + ringR * 0.60f, ky + ringR * 0.60f);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(null);
+            p.setAlpha((int) (255 * ea));
+            c.drawBitmap(holeBmp, null, holeDst, p);
+            p.setAlpha(255);
+            c.restore();
+            Shader vig = new RadialGradient(kx, ky, ringR * 0.60f,
+                new int[]{0x00020507, 0x00020507, 0xD9020507},
+                new float[]{0f, 0.66f, 1f}, Shader.TileMode.CLAMP);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(vig);
+            c.drawCircle(kx, ky, ringR * 0.60f, p);
+            p.setShader(null);
+        } else {
+            Shader pit = new RadialGradient(kx, ky, ringR * 0.585f,
+                new int[]{0xFF01040A, 0xFF061019, 0xFF0A1826},
+                new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
+            p.setStyle(Paint.Style.FILL);
+            p.setShader(pit);
+            p.setAlpha((int) (235 * ea));
+            c.drawCircle(kx, ky, ringR * 0.585f, p);
+            p.setShader(null);
+            p.setAlpha(255);
+        }
         // three flat layers, sinking: smaller, dimmer, slower
         float[] lr = {0.455f, 0.335f, 0.225f};
         float[] gr = {0.088f, 0.070f, 0.054f};
