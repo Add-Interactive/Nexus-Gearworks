@@ -233,11 +233,14 @@ public class GearworksView extends View implements SensorEventListener {
         thump(f, 0.24f, 140f, 0.32f);
         tone(f, 0.24f, 0.2f, 180f, 90f, 0.09f, 3.0f);
         sfxUnlock = finishPcm(f);
-        // steam: shaped noise only — a slow attack, the brightness
-        // bleeding off as the pressure drops. No whistle.
-        f = fbuf(1.5f);
-        noise(f, 0f, 1.45f, 0.62f, 0.32f, 0.05f, 1.3f);
-        for (int i = 0; i < 3300 && i < f.length; i++) f[i] *= i / 3300f;
+        // steam: Jeff's timing — on opening it holds back for the
+        // first two seconds while the locks let go and the plates
+        // break away, then vents for the last two seconds of the
+        // travel. Shaped noise only, no whistle.
+        f = fbuf(4.0f);
+        noise(f, 2.0f, 1.95f, 0.62f, 0.32f, 0.05f, 1.15f);
+        int s0 = (int) (2.0f * 22050);
+        for (int i = 0; i < 4400 && s0 + i < f.length; i++) f[s0 + i] *= i / 4400f;
         sfxSteam = finishPcm(f);
     }
 

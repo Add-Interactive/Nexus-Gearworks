@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.43 — steam on Jeff's timing
+
+Jeff placed the steam precisely: on opening, nothing for the
+first two seconds while the locks let go and the plates break
+away — then the vent opens and the steam runs for the last
+two seconds of the four-second travel, ending as the dome
+comes fully open. The steam buffer now carries two seconds of
+silence up front and two seconds of vent. Everything else
+from v0.42 stands.
+
 ## v0.42 — the centre gears tumble with the sphere
 
 Jeff: when the user spins the icon sphere, the two centre gears
