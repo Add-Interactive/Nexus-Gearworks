@@ -5,6 +5,20 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.40 — the dome gets a voice
+
+Jeff asked for sound: mechanical travel, click-locks, and a
+steam release when the locks open. Every effect is synthesized
+in code as raw PCM — no audio files in the APK. Press the
+E-stop: the button thunks, a motor hum and ratchet run under
+the two-second travel, each plate seats with a soft thud, and
+when the dome locks home three clamps snap in and the heavy
+bolt drops. Release it with five ticker taps: the clamps pop
+off, steam vents (bright hiss settling down, a faint pressure
+whistle), and the plates run back open. The counted ticker
+taps tick too, rising in pitch as the count climbs. Sounds
+ride the music stream, so the hub's volume slider governs them.
+
 ## v0.39 — the arch goes behind the display
 
 Jeff circled it: the white arch was the small cut-out's bright

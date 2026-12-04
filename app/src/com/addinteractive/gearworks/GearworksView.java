@@ -32,6 +32,8 @@ import android.os.SystemClock;
 import android.os.Environment;
 import android.os.StatFs;
 import android.media.AudioManager;
+import android.media.AudioFormat;
+import android.media.AudioTrack;
 import android.hardware.camera2.CameraManager;
 import android.bluetooth.BluetoothAdapter;
 import android.app.NotificationManager;
@@ -110,6 +112,122 @@ public class GearworksView extends View implements SensorEventListener {
     private long domeAnimStartMs = 0, lockFxMs = 0;
     private float domeFrom = 0f, domeAnimK = 1f;
     private float estopX = 0, estopY = 0;
+    // v0.40: dome sound — every effect synthesized in code as PCM,
+    // no audio files. Mechanical travel, clamp locks, steam release.
+    private short[] sfxTick, sfxThunk, sfxTravelClose, sfxTravelOpen, sfxLock, sfxUnlock, sfxSteam;
+    private boolean sfxBuilt = false;
+    private final java.util.Random sfxRnd = new java.util.Random(1234567);
+
+    private float[] fbuf(float sec) { return new float[(int) (22050 * sec)]; }
+
+    private short[] finishPcm(float[] f) {
+        float peak = 0.001f;
+        for (float v : f) peak = Math.max(peak, Math.abs(v));
+        float g = 0.92f / Math.max(1f, peak);
+        short[] out = new short[f.length];
+        for (int i = 0; i < f.length; i++) out[i] = (short) (f[i] * g * 32767f);
+        return out;
+    }
+
+    private void tone(float[] b, float atSec, float durSec, float f0, float f1, float amp, float decayK) {
+        int s = (int) (atSec * 22050), n = (int) (durSec * 22050);
+        double ph = 0;
+        for (int i = 0; i < n && s + i < b.length; i++) {
+            float fr = f0 + (f1 - f0) * i / Math.max(1, n);
+            ph += 2 * Math.PI * fr / 22050;
+            b[s + i] += (float) Math.sin(ph) * amp * (float) Math.exp(-decayK * i / Math.max(1, n));
+        }
+    }
+
+    private void noise(float[] b, float atSec, float durSec, float amp, float lp0, float lp1, float decayK) {
+        int s = (int) (atSec * 22050), n = (int) (durSec * 22050);
+        float state = 0;
+        for (int i = 0; i < n && s + i < b.length; i++) {
+            float lp = lp0 + (lp1 - lp0) * i / Math.max(1, n);
+            float w = sfxRnd.nextFloat() * 2f - 1f;
+            state += lp * (w - state);
+            b[s + i] += state * amp * 2.2f * (float) Math.exp(-decayK * i / Math.max(1, n));
+        }
+    }
+
+    private void clickSfx(float[] b, float atSec, float freq, float amp) {
+        noise(b, atSec, 0.018f, amp * 0.8f, 0.9f, 0.9f, 2.5f);
+        tone(b, atSec, 0.07f, freq, freq * 0.82f, amp * 0.55f, 3.2f);
+    }
+
+    private void thump(float[] b, float atSec, float freq, float amp) {
+        tone(b, atSec, 0.22f, freq, freq * 0.55f, amp, 2.6f);
+        noise(b, atSec, 0.03f, amp * 0.35f, 0.35f, 0.35f, 2.0f);
+    }
+
+    private void ensureSfx() {
+        if (sfxBuilt) return;
+        sfxBuilt = true;
+        float[] f = fbuf(0.06f);
+        clickSfx(f, 0f, 2100f, 0.5f);
+        sfxTick = finishPcm(f);
+        f = fbuf(0.32f);
+        thump(f, 0f, 82f, 0.95f);
+        tone(f, 0.05f, 0.12f, 320f, 210f, 0.18f, 2.5f);
+        sfxThunk = finishPcm(f);
+        // closing travel: motor hum + ratchet + six plates seating
+        f = fbuf(1.98f);
+        tone(f, 0f, 1.98f, 52f, 52f, 0.16f, 0.05f);
+        tone(f, 0f, 1.98f, 104f, 104f, 0.07f, 0.05f);
+        noise(f, 0.05f, 1.85f, 0.05f, 0.16f, 0.16f, 0.05f);
+        for (int i = 0; i < 22; i++) clickSfx(f, 0.06f + i * 0.082f, i % 2 == 0 ? 1250f : 980f, 0.16f);
+        float[] seats = {1.44f, 1.56f, 1.67f, 1.78f, 1.87f, 1.94f};
+        for (float st : seats) thump(f, st, 130f, 0.30f);
+        for (int i = 0; i < 700 && i < f.length; i++) { f[f.length - 1 - i] *= i / 700f; f[i] *= Math.min(1f, i / 300f); }
+        sfxTravelClose = finishPcm(f);
+        // opening travel: unseat thuds first, then the ratchet runs back
+        f = fbuf(1.98f);
+        tone(f, 0f, 1.98f, 62f, 62f, 0.15f, 0.05f);
+        tone(f, 0f, 1.98f, 124f, 124f, 0.06f, 0.05f);
+        noise(f, 0.05f, 1.85f, 0.05f, 0.18f, 0.18f, 0.05f);
+        thump(f, 0.02f, 120f, 0.25f);
+        thump(f, 0.16f, 120f, 0.22f);
+        for (int i = 0; i < 22; i++) clickSfx(f, 0.10f + i * 0.082f, i % 2 == 0 ? 1350f : 1050f, 0.15f);
+        for (int i = 0; i < 700 && i < f.length; i++) { f[f.length - 1 - i] *= i / 700f; f[i] *= Math.min(1f, i / 300f); }
+        sfxTravelOpen = finishPcm(f);
+        // the lock: three clamps snap in, then the heavy bolt drops
+        f = fbuf(0.65f);
+        clickSfx(f, 0f, 1750f, 0.55f);
+        clickSfx(f, 0.11f, 1450f, 0.55f);
+        clickSfx(f, 0.22f, 1150f, 0.6f);
+        thump(f, 0.10f, 66f, 1.0f);
+        tone(f, 0.24f, 0.3f, 2350f, 1900f, 0.10f, 3.0f);
+        sfxLock = finishPcm(f);
+        // the release: clamps pop off one after another
+        f = fbuf(0.5f);
+        clickSfx(f, 0f, 950f, 0.6f);
+        clickSfx(f, 0.13f, 1350f, 0.6f);
+        thump(f, 0.20f, 150f, 0.4f);
+        sfxUnlock = finishPcm(f);
+        // steam: pressure bleeding off as the locks let go
+        f = fbuf(1.35f);
+        noise(f, 0.12f, 1.15f, 0.85f, 0.55f, 0.07f, 1.6f);
+        tone(f, 0.14f, 0.28f, 2900f, 2100f, 0.05f, 2.8f);
+        sfxSteam = finishPcm(f);
+    }
+
+    private void playSfx(short[] pcm, float vol, float rate) {
+        if (pcm == null) return;
+        try {
+            final AudioTrack tr = new AudioTrack(AudioManager.STREAM_MUSIC, (int) (22050 * rate),
+                AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
+                pcm.length * 2, AudioTrack.MODE_STATIC);
+            tr.write(pcm, 0, pcm.length);
+            tr.setVolume(vol);
+            tr.setNotificationMarkerPosition(pcm.length);
+            tr.setPlaybackPositionUpdateListener(new AudioTrack.OnPlaybackPositionUpdateListener() {
+                @Override public void onMarkerReached(AudioTrack t) { try { t.release(); } catch (Exception ignored) {} }
+                @Override public void onPeriodicNotification(AudioTrack t) {}
+            });
+            tr.play();
+        } catch (Exception ignored) {}
+    }
+
     private float ntLx, ntLy, ntLr, ntRx, ntRy, ntRr;
     private String upStr = "", wifiStr = "";
     // v0.21 Control Hub state: storage, switch states, sliders, layout hits
@@ -492,7 +610,11 @@ public class GearworksView extends View implements SensorEventListener {
             domeProg = domeFrom + (dTarget - domeFrom) * ek;
             if (k >= 1f) {
                 domeProg = dTarget;
-                if (dTarget == 1f) lockFxMs = SystemClock.uptimeMillis();
+                if (dTarget == 1f) {
+                    lockFxMs = SystemClock.uptimeMillis();
+                    ensureSfx();
+                    playSfx(sfxLock, 0.9f, 1f);
+                }
             }
         }
         drawEstop(c);
@@ -5477,6 +5599,7 @@ public class GearworksView extends View implements SensorEventListener {
                     if (hubProg < 0.3f && Math.hypot(x - secCx, y - secCy) < u * 0.115f) {
                         if (now - lastTickTapMs < 1100) tickTaps++; else tickTaps = 1;
                         lastTickTapMs = now;
+                        ensureSfx();
                         if (tickTaps >= 5) {
                             tickTaps = 0;
                             if (domeClosed) {
@@ -5484,7 +5607,16 @@ public class GearworksView extends View implements SensorEventListener {
                                 domeFrom = domeProg;
                                 domeAnimStartMs = now;
                                 prefs().edit().putBoolean("dome_closed", false).apply();
+                                // v0.40: locks pop, steam vents, plates run back
+                                playSfx(sfxUnlock, 0.85f, 1f);
+                                playSfx(sfxSteam, 0.8f, 1f);
+                                playSfx(sfxTravelOpen, 0.6f, 1f);
+                            } else {
+                                playSfx(sfxTick, 0.5f, 1.3f);
                             }
+                        } else {
+                            // each counted tap ticks a little higher
+                            playSfx(sfxTick, 0.5f, 1f + tickTaps * 0.07f);
                         }
                         return true;
                     }
@@ -5497,6 +5629,10 @@ public class GearworksView extends View implements SensorEventListener {
                             domeAnimStartMs = now;
                             estopPressMs = now;
                             prefs().edit().putBoolean("dome_closed", true).apply();
+                            // v0.40: the button thunks, the machine starts moving
+                            ensureSfx();
+                            playSfx(sfxThunk, 0.9f, 1f);
+                            playSfx(sfxTravelClose, 0.6f, 1f);
                         }
                         return true;
                     }
