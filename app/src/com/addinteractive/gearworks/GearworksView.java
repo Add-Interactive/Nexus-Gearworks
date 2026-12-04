@@ -3040,9 +3040,96 @@ public class GearworksView extends View implements SensorEventListener {
         addIntentSlot(pm, key, q);
     }
 
+    // v0.60: a drawn icon for each data-display tile — coloured
+    // ring on dark glass, a simple glyph per display
+    private Bitmap makeTileIcon(int rgb, int glyph) {
+        int S = 168;
+        Bitmap b = Bitmap.createBitmap(S, S, Bitmap.Config.ARGB_8888);
+        Canvas cv = new Canvas(b);
+        Paint tp = new Paint(Paint.ANTI_ALIAS_FLAG);
+        tp.setStyle(Paint.Style.FILL);
+        tp.setColor(0xFF101820);
+        cv.drawRoundRect(6, 6, S - 6, S - 6, 30, 30, tp);
+        tp.setStyle(Paint.Style.STROKE);
+        tp.setStrokeWidth(7);
+        tp.setColor(rgb);
+        cv.drawRoundRect(6, 6, S - 6, S - 6, 30, 30, tp);
+        tp.setColor(rgb);
+        float cx = S / 2f, cy = S / 2f;
+        switch (glyph) {
+            case 0: // battery
+                tp.setStyle(Paint.Style.STROKE); tp.setStrokeWidth(8);
+                cv.drawRect(cx - 44, cy - 26, cx + 34, cy + 26, tp);
+                tp.setStyle(Paint.Style.FILL);
+                cv.drawRect(cx + 36, cy - 12, cx + 48, cy + 12, tp);
+                cv.drawRect(cx - 36, cy - 18, cx + 8, cy + 18, tp);
+                break;
+            case 1: // wifi arcs
+                tp.setStyle(Paint.Style.STROKE); tp.setStrokeWidth(9);
+                tp.setStrokeCap(Paint.Cap.ROUND);
+                for (int a = 0; a < 3; a++) {
+                    float r = 22 + a * 20;
+                    cv.drawArc(cx - r, cy - r + 18, cx + r, cy + r + 18, -125, 70, false, tp);
+                }
+                tp.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx, cy + 34, 8, tp);
+                break;
+            case 2: // memory chip
+                tp.setStyle(Paint.Style.STROKE); tp.setStrokeWidth(8);
+                cv.drawRect(cx - 34, cy - 34, cx + 34, cy + 34, tp);
+                cv.drawRect(cx - 15, cy - 15, cx + 15, cy + 15, tp);
+                tp.setStrokeWidth(6);
+                for (int pI = -1; pI <= 1; pI++) {
+                    cv.drawLine(cx + pI * 22, cy - 34, cx + pI * 22, cy - 50, tp);
+                    cv.drawLine(cx + pI * 22, cy + 34, cx + pI * 22, cy + 50, tp);
+                    cv.drawLine(cx - 34, cy + pI * 22, cx - 50, cy + pI * 22, tp);
+                    cv.drawLine(cx + 34, cy + pI * 22, cx + 50, cy + pI * 22, tp);
+                }
+                break;
+            case 3: // disk platter
+                tp.setStyle(Paint.Style.STROKE); tp.setStrokeWidth(8);
+                cv.drawCircle(cx, cy, 44, tp);
+                cv.drawCircle(cx, cy, 26, tp);
+                tp.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx, cy, 9, tp);
+                break;
+            case 4: // sensors crosshair
+                tp.setStyle(Paint.Style.STROKE); tp.setStrokeWidth(7);
+                cv.drawCircle(cx, cy, 42, tp);
+                cv.drawLine(cx - 56, cy, cx - 30, cy, tp);
+                cv.drawLine(cx + 30, cy, cx + 56, cy, tp);
+                cv.drawLine(cx, cy - 56, cx, cy - 30, tp);
+                cv.drawLine(cx, cy + 30, cx, cy + 56, tp);
+                tp.setStyle(Paint.Style.FILL);
+                cv.drawCircle(cx + 12, cy - 9, 10, tp);
+                break;
+            default: // sysinfo
+                tp.setStyle(Paint.Style.FILL);
+                tp.setTextAlign(Paint.Align.CENTER);
+                tp.setTypeface(android.graphics.Typeface.MONOSPACE);
+                tp.setTextSize(84);
+                cv.drawText("i", cx, cy + 30, tp);
+                break;
+        }
+        return b;
+    }
+
     private void loadApps() {
         if (appsLoaded) return;
         appsLoaded = true;
+        // v0.60: the data displays sit at the TOP of the grid as
+        // one-tap tiles — no typing required to find them
+        String[][] tiles = {{"BATTERY", "battery"}, {"WIFI", "wifi"}, {"MEMORY", "memory"},
+            {"DISK", "disk"}, {"SENSORS", "sensors"}, {"SYSINFO", "sysinfo"}};
+        int[] tileCol = {0x7CE88A, 0x2DD4BF, 0xB18CFF, 0xFFC44D, 0xFF9EC6, 0x8AD0FF};
+        for (int i = 0; i < tiles.length; i++) {
+            AppEntry te = new AppEntry();
+            te.label = tiles[i][0];
+            te.pkg = "gearworks.win:" + tiles[i][1];
+            te.launch = null;
+            te.bmp = makeTileIcon(tileCol[i], i);
+            appEntries.add(te);
+        }
         PackageManager pm = getContext().getPackageManager();
         Intent q = new Intent(Intent.ACTION_MAIN);
         q.addCategory(Intent.CATEGORY_LAUNCHER);
@@ -5333,10 +5420,10 @@ public class GearworksView extends View implements SensorEventListener {
     private void spawnWin(String kind) {
         String title; float h;
         switch (kind) {
-            case "battery": title = "BATTERY // POWER CELL"; h = u * 0.560f; break;
-            case "wifi": title = "WI-FI // UPLINK"; h = u * 0.580f; break;
-            case "memory": title = "MEMORY // RAM BANKS"; h = u * 0.520f; break;
-            case "disk": title = "STORAGE // DISK VAULT"; h = u * 0.500f; break;
+            case "battery": title = "BATTERY // POWER CELL"; h = u * 0.700f; break;
+            case "wifi": title = "WI-FI // UPLINK"; h = u * 0.660f; break;
+            case "memory": title = "MEMORY // RAM BANKS"; h = u * 0.680f; break;
+            case "disk": title = "STORAGE // DISK VAULT"; h = u * 0.600f; break;
             case "sensors": title = "SENSORS // LIVE FEED"; h = u * 0.600f; break;
             case "sysinfo": title = "SYSTEM // MANIFEST"; h = u * 0.560f; break;
             case "help": title = "HELP // COMMAND INDEX"; h = u * 0.940f; break;
@@ -5679,6 +5766,30 @@ public class GearworksView extends View implements SensorEventListener {
         }
     }
 
+    // v0.60: a cinematic gauge — dim track, coloured sweep,
+    // tick marks all round and a travelling highlight
+    private void drawGaugeRing(Canvas c, float cx, float cy, float r, float frac, int rgb, float e, double t) {
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeCap(Paint.Cap.ROUND);
+        pStroke.setStrokeWidth(u * 0.011f);
+        pStroke.setColor(Color.argb((int) (60 * e), Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+        c.drawArc(cx - r, cy - r, cx + r, cy + r, 135, 270, false, pStroke);
+        pStroke.setColor(Color.argb((int) (235 * e), Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+        c.drawArc(cx - r, cy - r, cx + r, cy + r, 135, 270 * clamp(frac, 0f, 1f), false, pStroke);
+        pStroke.setStrokeCap(Paint.Cap.BUTT);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0018f));
+        pStroke.setColor(Color.argb((int) (150 * e), 0xFF, 0xE3, 0xC2));
+        for (int i = 0; i <= 10; i++) {
+            double a = Math.toRadians(135 + i * 27);
+            c.drawLine(cx + (float) Math.cos(a) * (r + u * 0.010f), cy + (float) Math.sin(a) * (r + u * 0.010f),
+                cx + (float) Math.cos(a) * (r + u * 0.020f), cy + (float) Math.sin(a) * (r + u * 0.020f), pStroke);
+        }
+        double ha = Math.toRadians(135 + 270 * ((t * 0.13) % 1.0));
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (240 * e), 0xFF, 0xFF, 0xFF));
+        c.drawCircle(cx + (float) Math.cos(ha) * r, cy + (float) Math.sin(ha) * r, u * 0.005f, p);
+    }
+
     // v0.59: a living bar — the fill carries diagonal stripes
     // that flow with time, a bright leading edge, a soft frame
     private void drawFlowBar(Canvas c, float x, float y, float w, float h, float frac, int rgb, float e, double t) {
@@ -5729,7 +5840,17 @@ public class GearworksView extends View implements SensorEventListener {
                 p.setColor(Color.argb((int) (220 * e), battCharging ? 0x7C : 0x9D, battCharging ? 0xE8 : 0xB8, battCharging ? 0x8A : 0xAC));
                 c.drawText(battCharging ? "⚡ CHARGING" : "ON BATTERY", x + bw + u * 0.02f, y + u * 0.105f, p);
                 y += u * 0.135f;
-                drawFlowBar(c, x, y, iw, u * 0.034f, battPct / 100f, battPct > 45 ? 0x7CE88A : battPct > 20 ? 0xFFC44D : 0xFF8A7A, e, t);
+                int bcol = battPct > 45 ? 0x7CE88A : battPct > 20 ? 0xFFC44D : 0xFF8A7A;
+                drawGaugeRing(c, x + iw / 2f, y + u * 0.072f, u * 0.068f, battPct / 100f, bcol, e, t);
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(u * 0.036f);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (245 * e), 0xFF, 0xE3, 0xC2));
+                c.drawText(battPct + "%", x + iw / 2f, y + u * 0.085f, p);
+                p.setTextAlign(Paint.Align.LEFT);
+                y += u * 0.160f;
+                drawFlowBar(c, x, y, iw, u * 0.034f, battPct / 100f, bcol, e, t);
                 y += u * 0.066f;
                 y = tRow(c, x, y, iw, "VOLTAGE", battVoltMv > 0 ? battVoltMv + " mV" : "—", e);
                 y = tRow(c, x, y, iw, "TEMPERATURE", battTempC > 0 ? String.format("%.1f °C", battTempC) : "—", e);
@@ -5745,9 +5866,19 @@ public class GearworksView extends View implements SensorEventListener {
                 p.setColor(Color.argb((int) (245 * e), 0xFF, 0xE3, 0xC2));
                 String ss = !wifiOn ? "WI-FI OFF" : wifiSsid.isEmpty() || "<unknown ssid>".equals(wifiSsid) ? "CONNECTED" : wifiSsid;
                 c.drawText(ss, x, y + u * 0.042f, p);
+                // signal bars, lit by the real reading
+                int lit = !wifiOn ? 0 : wifiDbm > -55 ? 5 : wifiDbm > -65 ? 4 : wifiDbm > -72 ? 3 : wifiDbm > -80 ? 2 : wifiDbm > -90 ? 1 : 0;
+                for (int bI = 0; bI < 5; bI++) {
+                    float bx = x + iw - (5 - bI) * u * 0.020f;
+                    float bh = u * (0.012f + bI * 0.008f);
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(bI < lit ? Color.argb((int) (240 * e), 0x2D, 0xD4, 0xBF)
+                        : Color.argb((int) (80 * e), 0x2D, 0xD4, 0xBF));
+                    c.drawRect(bx, y + u * 0.042f - bh, bx + u * 0.013f, y + u * 0.042f, p);
+                }
                 y += u * 0.062f;
                 // signal history graph
-                float gh = u * 0.115f;
+                float gh = u * 0.165f;
                 pStroke.setStyle(Paint.Style.STROKE);
                 pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
                 pStroke.setColor(Color.argb((int) (170 * e), 0xC7, 0x9A, 0x55));
@@ -5775,14 +5906,29 @@ public class GearworksView extends View implements SensorEventListener {
                 y = tRow(c, x, y, iw, "IP ADDRESS", wifiIp.isEmpty() ? "—" : wifiIp, e);
                 break; }
             case "memory": {
-                drawFlowBar(c, x, y + u * 0.006f, iw, u * 0.038f, ramPct / 100f, 0xB18CFF, e, t);
-                float yy = y + u * 0.070f;
+                drawGaugeRing(c, x + iw / 2f, y + u * 0.078f, u * 0.068f, ramPct / 100f, 0xB18CFF, e, t);
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.CENTER);
+                p.setTextSize(u * 0.034f);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (245 * e), 0xFF, 0xE3, 0xC2));
+                c.drawText(ramPct + "%", x + iw / 2f, y + u * 0.090f, p);
+                p.setTextAlign(Paint.Align.LEFT);
+                float yy = y + u * 0.170f;
+                drawFlowBar(c, x, yy, iw, u * 0.038f, ramPct / 100f, 0xB18CFF, e, t);
+                yy += u * 0.070f;
                 yy = tRow(c, x, yy, iw, "RAM USED", ramPct + "%", e);
                 yy = tRow(c, x, yy, iw, "TOTAL", gb(memTotB), e);
                 yy = tRow(c, x, yy, iw, "FREE", gb(memFreeB), e);
                 yy = tRow(c, x, yy, iw, "GEARWORKS PSS", pssMb > 0 ? String.format("%.0f MB", pssMb) : "—", e);
                 break; }
             case "disk": {
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextAlign(Paint.Align.LEFT);
+                p.setTextSize(u * 0.088f);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (245 * e), 0xFF, 0xE3, 0xC2));
+                c.drawText(storagePct + "% FULL", x, y + u * 0.088f, p);
                 // segmented vault bar
                 int segs = 24, filled = (int) Math.round(segs * storagePct / 100.0);
                 float swd = (iw - (segs - 1) * u * 0.004f) / segs;
@@ -5790,16 +5936,16 @@ public class GearworksView extends View implements SensorEventListener {
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(i < filled ? Color.argb((int) (235 * e), 0xFF, 0xC4, 0x4D)
                         : Color.argb((int) (120 * e), 0x3A, 0x28, 0x12));
-                    c.drawRect(x + i * (swd + u * 0.004f), y + u * 0.006f, x + i * (swd + u * 0.004f) + swd, y + u * 0.042f, p);
+                    c.drawRect(x + i * (swd + u * 0.004f), y + u * 0.108f, x + i * (swd + u * 0.004f) + swd, y + u * 0.150f, p);
                 }
                 int sweepSeg = (int) ((t * 6) % (segs + 6)) - 3;
                 if (sweepSeg >= 0 && sweepSeg < segs) {
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(Color.argb((int) (200 * e), 0xFF, 0xFF, 0xFF));
-                    c.drawRect(x + sweepSeg * (swd + u * 0.004f), y + u * 0.006f,
-                        x + sweepSeg * (swd + u * 0.004f) + swd, y + u * 0.042f, p);
+                    c.drawRect(x + sweepSeg * (swd + u * 0.004f), y + u * 0.108f,
+                        x + sweepSeg * (swd + u * 0.004f) + swd, y + u * 0.150f, p);
                 }
-                float yy = y + u * 0.076f;
+                float yy = y + u * 0.185f;
                 yy = tRow(c, x, yy, iw, "DISK USED", storagePct + "%", e);
                 yy = tRow(c, x, yy, iw, "TOTAL", gb(diskTotB), e);
                 yy = tRow(c, x, yy, iw, "USED", gb(diskTotB - diskFreeB), e);
@@ -5812,6 +5958,9 @@ public class GearworksView extends View implements SensorEventListener {
                 pStroke.setColor(Color.argb((int) (220 * e), 0xC7, 0x9A, 0x55));
                 c.drawCircle(cxp, cyp, cr, pStroke);
                 c.drawCircle(cxp, cyp, cr * 0.55f, pStroke);
+                pStroke.setColor(Color.argb((int) (120 * e), 0x2D, 0xD4, 0xBF));
+                c.drawCircle(cxp, cyp, cr * (1.10f + 0.05f * (float) Math.sin(t * 3)), pStroke);
+                pStroke.setColor(Color.argb((int) (220 * e), 0xC7, 0x9A, 0x55));
                 float dx = clamp(-senAx / 9.8f, -1f, 1f) * cr * 0.8f;
                 float dy2 = clamp(senAy / 9.8f, -1f, 1f) * cr * 0.8f;
                 p.setStyle(Paint.Style.FILL);
@@ -7139,6 +7288,10 @@ public class GearworksView extends View implements SensorEventListener {
                             int idx = row * 4 + col;
                             if (x > gridLeft && y > gridTop && col >= 0 && col < 4 && idx >= 0 && idx < appEntries.size()) {
                                 AppEntry en = appEntries.get(idx);
+                                if (en.pkg != null && en.pkg.startsWith("gearworks.win:")) {
+                                    spawnWin(en.pkg.substring("gearworks.win:".length()));
+                                    return true;
+                                }
                                 if (pickMode) {
                                     String key = "pkg:" + en.pkg;
                                     boolean dup = false;

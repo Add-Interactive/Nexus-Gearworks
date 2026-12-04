@@ -5,6 +5,20 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.60 — one-tap cinemas
+
+Jeff could not find the terminal windows — they were buried
+behind typed commands. Fixed properly: the hub grid now opens
+with six big coloured tiles, BATTERY / WIFI / MEMORY / DISK /
+SENSORS / SYSINFO, and one tap opens that display as its own
+cinematic window. The windows got bigger and louder too:
+battery and memory get a real gauge ring with tick marks and
+a travelling highlight over the flowing bar, Wi-Fi gets lit
+signal bars beside the network name and a taller live graph
+with its scan line, disk leads with a big percent over the
+sweeping vault segments, and the sensors bubble breathes.
+Typing the commands still works exactly as before.
+
 ## v0.59 — windows that remember, snap and grow
 
 Jeff's terminal upgrade, plus his nudge: the black FX button
