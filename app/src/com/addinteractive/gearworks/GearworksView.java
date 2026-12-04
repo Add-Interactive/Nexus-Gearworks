@@ -2752,6 +2752,9 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
         c.drawCircle(kxR, ky, ringR * 0.60f, pStroke);
+        // v0.42: front halves of the tumbling centre gears
+        drawOrbitGear(c, hubGearStart, ORBIT_A, kxL, ky, t, true);
+        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, kxL, ky, t, true);
         // front-half pods (tappable)
         for (int oi = 0; oi < n; oi++) {
             int i = order[oi];
@@ -3522,21 +3525,58 @@ public class GearworksView extends View implements SensorEventListener {
     private void drawHubGears(Canvas c, float kx, float ky, double t) {
         if (hubGearStart < 0) return;
         float hubDriver = (float) (t * Math.PI * 2 / 38.0);
-        Gear hc = gears.get(hubGearStart);
-        hc.cx = kx - shiftX(hc.z); hc.cy = ky - shiftY(hc.z);
         Gear s1 = gears.get(hubGearStart + 1);
-        s1.cx = hc.cx + hubSat1Ox; s1.cy = hc.cy + hubSat1Oy;
-        Gear s2 = gears.get(hubGearStart + 2);
-        s2.cx = hc.cx + hubSat2Ox; s2.cy = hc.cy + hubSat2Oy;
+        s1.cx = kx + hubSat1Ox; s1.cy = ky + hubSat1Oy;
         Gear s3 = gears.get(hubGearStart + 3);
-        s3.cx = hc.cx + hubSat3Ox; s3.cy = hc.cy + hubSat3Oy;
+        s3.cx = kx + hubSat3Ox; s3.cy = ky + hubSat3Oy;
         Gear s4 = gears.get(hubGearStart + 4);
-        s4.cx = hc.cx + hubSat4Ox; s4.cy = hc.cy + hubSat4Oy;
+        s4.cx = kx + hubSat4Ox; s4.cy = ky + hubSat4Oy;
         drawGear(c, s1, (float) Math.toDegrees(gearAngle(hubGearStart + 1, hubDriver)));
-        drawGear(c, s2, (float) Math.toDegrees(gearAngle(hubGearStart + 2, hubDriver)));
         drawGear(c, s3, (float) Math.toDegrees(gearAngle(hubGearStart + 3, hubDriver)));
         drawGear(c, s4, (float) Math.toDegrees(gearAngle(hubGearStart + 4, hubDriver)));
-        drawGear(c, hc, (float) Math.toDegrees(gearAngle(hubGearStart, hubDriver)));
+        // v0.42: the two centre gears (brass centre + copper mate)
+        // ride the trackball rig — back halves draw here, front
+        // halves after the sun (see drawOrbitGear)
+        drawOrbitGear(c, hubGearStart, ORBIT_A, kx, ky, t, false);
+        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, kx, ky, t, false);
+    }
+
+    // v0.42: Jeff — the two centre gears tumble in 3D around the
+    // sun, driven by the SAME trackball matrix as the icon sphere,
+    // like a NASA orientation ball inside the sphere. Each gear is
+    // anchored to a point in the ball; the matrix swings it around
+    // the sun in whatever direction the user spins the icons, the
+    // perspective swells it as it comes front, and the disc
+    // squashes edge-on as it turns side-on.
+    private static final double[] ORBIT_A = {0.52, -0.62, 0.59};
+    private static final double[] ORBIT_B = {-0.66, 0.48, -0.58};
+
+    private void drawOrbitGear(Canvas c, int idx, double[] anchor, float kx, float ky, double t, boolean front) {
+        if (rotM == null || hubGearStart < 0) return;
+        double ax = anchor[0], ay = anchor[1], az = anchor[2];
+        double al = Math.sqrt(ax * ax + ay * ay + az * az);
+        ax /= al; ay /= al; az /= al;
+        double x2 = rotM[0] * ax + rotM[1] * ay + rotM[2] * az;
+        double y2 = rotM[3] * ax + rotM[4] * ay + rotM[5] * az;
+        double z2 = rotM[6] * ax + rotM[7] * ay + rotM[8] * az;
+        if ((z2 >= 0) != front) return;
+        double s = 1.0 / (1.0 - 0.30 * z2);
+        float gx = kx + (float) (x2 * ringR * 0.24 * s);
+        float gy = ky + (float) (y2 * ringR * 0.24 * s);
+        float squash = (float) Math.max(0.30, Math.abs(z2));
+        float phi = (float) Math.toDegrees(Math.atan2(y2, x2)) + 90f;
+        Gear g = gears.get(idx);
+        float hubDriver = (float) (t * Math.PI * 2 / 38.0);
+        float ang = (float) Math.toDegrees(gearAngle(idx, hubDriver));
+        float saveCx = g.cx, saveCy = g.cy;
+        g.cx = 0; g.cy = 0;
+        c.save();
+        c.translate(gx, gy);
+        c.rotate(phi);
+        c.scale((float) s, (float) (s * squash));
+        drawGear(c, g, ang);
+        c.restore();
+        g.cx = saveCx; g.cy = saveCy;
     }
 
     // ---------- Control Hub (v0.12) ----------

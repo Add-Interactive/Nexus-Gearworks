@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.42 — the centre gears tumble with the sphere
+
+Jeff: when the user spins the icon sphere, the two centre gears
+of the hub should tumble with it — NASA-orientation style,
+moving in all directions around the sun, inside the sphere.
+Done: the brass centre gear and its copper mate now ride the
+same trackball matrix as the icons. Each is anchored to a point
+inside the ball; spin the sphere and they swing around the sun
+in whatever direction you threw it, swelling as they come
+front, shrinking behind, and squashing edge-on as they turn
+side-on like a gyroscope disc. They're drawn in two depth
+passes just like the pods — behind the sun when they're on the
+far side, in front of it when they swing near. The other three
+cluster gears stay meshed flat around the sun as before.
+
 ## v0.41 — slower dome, realer sound
 
 Jeff: v0.40's sounds were annoying-ish, and the dome should
