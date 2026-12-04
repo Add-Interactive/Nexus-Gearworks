@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.48 — the Magic 8-Ball
+
+Jeff's fun one: a new button above and a little to the left of
+the E-stop, level with the seconds ticker's centre, smaller
+than the red button — dark blue when off, bright backlit blue
+when on. Press it and the hub centre becomes a Magic 8-Ball:
+the white 8 face, ASK - THEN SHAKE. Ask your question, shake
+the phone (a real accelerometer spike is the trigger), the
+fluid churns for five seconds, and an answer floats up in the
+blue window — one of 18, rolled on a D18, with the roll
+captioned under the phrase. Shake again for another answer;
+press the button again and the gear ball comes back.
+
 ## v0.47 — the hole is a real place
 
 Jeff asked for a cool realistic image to make the mechanical

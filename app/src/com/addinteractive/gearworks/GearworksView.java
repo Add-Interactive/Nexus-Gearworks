@@ -112,6 +112,22 @@ public class GearworksView extends View implements SensorEventListener {
     private long domeAnimStartMs = 0, lockFxMs = 0;
     private float domeFrom = 0f, domeAnimK = 1f;
     private float estopX = 0, estopY = 0;
+    // v0.48: the Magic 8-Ball — a blue button by the E-stop turns
+    // the hub centre into the ball; ask, shake, five seconds,
+    // and the D18 speaks
+    private boolean eightOn = false, eightRolling = false;
+    private float eightX = 0, eightY = 0;
+    private long eightPressMs = 0, eightRevealMs = 0, lastShakeMs = 0;
+    private int eightAnswer = -1;
+    private final java.util.Random eightRnd = new java.util.Random();
+    private static final String[] EIGHT_ANSWERS = {
+        "IT IS CERTAIN", "WITHOUT A DOUBT", "YES, DEFINITELY", "MOST LIKELY",
+        "SIGNS POINT TO YES", "ALL SIGNS SAY YES", "THE GEARS SAY YES", "THE MACHINE SAYS YES",
+        "ASK AGAIN LATER", "CANNOT PREDICT NOW", "REPLY HAZY, SHAKE AGAIN",
+        "BETTER NOT TELL YOU NOW", "CONCENTRATE AND ASK AGAIN",
+        "DO NOT COUNT ON IT", "MY REPLY IS NO", "OUTLOOK NOT SO GOOD",
+        "VERY DOUBTFUL", "ABSOLUTELY NOT"
+    };
     // v0.40: dome sound — every effect synthesized in code as PCM,
     // no audio files. Mechanical travel, clamp locks, steam release.
     private short[] sfxTick, sfxThunk, sfxTravelClose, sfxTravelOpen, sfxLock, sfxUnlock, sfxSteam;
@@ -481,7 +497,20 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     @Override public void onSensorChanged(SensorEvent e) {
-        // unused since v0.13 (listener never registered)
+        // v0.48: shake detection for the Magic 8-Ball — the
+        // listener is registered only while the ball is live.
+        // A good shake spikes the total acceleration well past
+        // gravity; five seconds later the answer surfaces.
+        if (!eightOn || e.sensor.getType() != Sensor.TYPE_ACCELEROMETER) return;
+        float sx = e.values[0], sy = e.values[1], sz = e.values[2];
+        double mag = Math.sqrt(sx * sx + sy * sy + sz * sz);
+        long now = SystemClock.uptimeMillis();
+        if (mag > 27.0 && now - lastShakeMs > 900) {
+            lastShakeMs = now;
+            eightAnswer = eightRnd.nextInt(EIGHT_ANSWERS.length);
+            eightRolling = true;
+            eightRevealMs = now + 5000;
+        }
     }
 
     @Override public void onAccuracyChanged(Sensor s, int a) { }
@@ -677,6 +706,7 @@ public class GearworksView extends View implements SensorEventListener {
             }
         }
         drawEstop(c);
+        drawEightButton(c);
         p.setShader(vignette); p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
@@ -965,6 +995,152 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextSize(u * 0.019f);
         p.setColor(Color.argb((int) (220 * a), 0xF0, 0xC0, 0x8A));
         c.drawText(lit ? "LOCKED" : "E-STOP", ex, ey - R * 1.32f, p);
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void drawEightButton(Canvas c) {
+        float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
+        eightX = W * 0.335f; eightY = H * 0.878f;
+        if (a <= 0.01f) return;
+        float ex = eightX, ey = eightY;
+        long now = SystemClock.uptimeMillis();
+        float press = now - eightPressMs < 180 ? 0.90f : 1f;
+        float R = u * 0.055f * press;
+        p.setStyle(Paint.Style.FILL);
+        if (eightOn) {
+            float pulse = 0.75f + 0.25f * (float) Math.sin(now * 0.006);
+            p.setColor(Color.argb((int) (60 * a * pulse), 0x38, 0xB6, 0xFF));
+            c.drawCircle(ex, ey, R * 1.65f, p);
+            p.setColor(Color.argb((int) (90 * a * pulse), 0x38, 0xB6, 0xFF));
+            c.drawCircle(ex, ey, R * 1.30f, p);
+            Shader lit = new RadialGradient(ex - R * 0.25f, ey - R * 0.3f, R * 1.2f,
+                new int[]{0xFFBEE7FF, 0xFF38B6FF, 0xFF0B5FA5},
+                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
+            p.setShader(lit);
+            p.setColor(Color.argb((int) (250 * a), 0xFF, 0xFF, 0xFF));
+            c.drawCircle(ex, ey, R, p);
+            p.setShader(null);
+        } else {
+            p.setColor(Color.argb((int) (240 * a), 0x0A, 0x1A, 0x33));
+            c.drawCircle(ex, ey, R, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0026f));
+            pStroke.setColor(Color.argb((int) (220 * a), 0x2A, 0x55, 0x8F));
+            c.drawCircle(ex, ey, R * 0.92f, pStroke);
+        }
+        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(R * 0.95f);
+        Paint.FontMetrics fm = p.getFontMetrics();
+        p.setColor(eightOn ? Color.argb((int) (255 * a), 0xFF, 0xFF, 0xFF)
+                           : Color.argb((int) (230 * a), 0x7F, 0xA8, 0xD9));
+        c.drawText("8", ex, ey - (fm.ascent + fm.descent) / 2f, p);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextSize(u * 0.017f);
+        p.setColor(Color.argb((int) (210 * a), 0x9F, 0xD8, 0xFF));
+        c.drawText("8-BALL", ex, ey - R * 1.38f, p);
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    private void toggleEight() {
+        eightOn = !eightOn;
+        eightPressMs = SystemClock.uptimeMillis();
+        if (eightOn) {
+            eightAnswer = -1;
+            eightRolling = false;
+            try {
+                if (sm != null) {
+                    Sensor acc = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
+                    if (acc != null) sm.registerListener(this, acc, SensorManager.SENSOR_DELAY_GAME);
+                }
+            } catch (Exception ignored) { }
+        } else {
+            try { if (sm != null) sm.unregisterListener(this); } catch (Exception ignored) { }
+        }
+    }
+
+    private void drawEightBall(Canvas c, float kx, float ky, float ea) {
+        long now = SystemClock.uptimeMillis();
+        float R = ringR * 0.60f;
+        Shader ball = new RadialGradient(kx - R * 0.28f, ky - R * 0.32f, R * 1.25f,
+            new int[]{0xFF46586F, 0xFF131E33, 0xFF04070D},
+            new float[]{0f, 0.45f, 1f}, Shader.TileMode.CLAMP);
+        p.setStyle(Paint.Style.FILL);
+        p.setShader(ball);
+        p.setAlpha((int) (255 * ea));
+        c.drawCircle(kx, ky, R, p);
+        p.setShader(null);
+        p.setAlpha(255);
+        p.setColor(Color.argb((int) (70 * ea), 0xFF, 0xFF, 0xFF));
+        c.drawOval(new RectF(kx - R * 0.52f, ky - R * 0.78f, kx - R * 0.08f, ky - R * 0.38f), p);
+        float wr = R * 0.46f;
+        if (eightRolling && now < eightRevealMs) {
+            p.setColor(Color.argb((int) (255 * ea), 0x06, 0x14, 0x30));
+            c.drawCircle(kx, ky, wr, p);
+            long el = now - (eightRevealMs - 5000);
+            for (int i = 0; i < 7; i++) {
+                float fr = ((el * (0.00016f + i * 0.00003f)) + i * 0.37f) % 1f;
+                double a2 = i * 2.399963 + el * 0.0011;
+                float bx = kx + (float) Math.cos(a2) * wr * 0.55f * (1f - fr * 0.5f);
+                float by = ky + wr * 0.75f - fr * wr * 1.5f;
+                p.setColor(Color.argb((int) ((1f - fr) * 120 * ea), 0x9F, 0xD8, 0xFF));
+                c.drawCircle(bx, by, wr * (0.05f + fr * 0.05f), p);
+            }
+            p.setTypeface(android.graphics.Typeface.MONOSPACE);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(R * 0.085f);
+            p.setColor(Color.argb((int) (200 * ea), 0x9F, 0xD8, 0xFF));
+            c.drawText("THE BALL IS THINKING", kx, ky + R * 0.03f, p);
+        } else if (eightAnswer >= 0) {
+            float fade = clamp((now - eightRevealMs) / 700f, 0f, 1f);
+            Shader win = new RadialGradient(kx, ky, wr,
+                new int[]{0xFF17457E, 0xFF0A2350, 0xFF030C22},
+                new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
+            p.setShader(win);
+            p.setAlpha((int) (255 * ea));
+            c.drawCircle(kx, ky, wr, p);
+            p.setShader(null);
+            p.setAlpha(255);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.5f, u * 0.003f));
+            pStroke.setColor(Color.argb((int) (160 * ea * fade), 0x9F, 0xD8, 0xFF));
+            c.drawCircle(kx, ky, wr, pStroke);
+            String ans = EIGHT_ANSWERS[eightAnswer];
+            p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(R * 0.105f);
+            java.util.ArrayList<String> lines = new java.util.ArrayList<>();
+            String cur = "";
+            for (String w : ans.split(" ")) {
+                String tryCur = cur.isEmpty() ? w : cur + " " + w;
+                if (p.measureText(tryCur) > wr * 1.45f && !cur.isEmpty()) { lines.add(cur); cur = w; }
+                else cur = tryCur;
+            }
+            if (!cur.isEmpty()) lines.add(cur);
+            float lh = R * 0.125f;
+            float y0 = ky - (lines.size() - 1) * lh / 2f + R * 0.035f;
+            p.setColor(Color.argb((int) (235 * ea * fade), 0xDC, 0xF2, 0xFF));
+            for (int li = 0; li < lines.size(); li++) c.drawText(lines.get(li), kx, y0 + li * lh, p);
+            p.setTypeface(android.graphics.Typeface.MONOSPACE);
+            p.setTextSize(R * 0.062f);
+            p.setColor(Color.argb((int) (190 * ea * fade), 0x9F, 0xD8, 0xFF));
+            c.drawText("D18 - " + (eightAnswer + 1), kx, ky + wr * 0.72f, p);
+        } else {
+            p.setColor(Color.argb((int) (255 * ea), 0xF2, 0xF5, 0xF9));
+            c.drawCircle(kx, ky, wr, p);
+            p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(wr * 1.05f);
+            Paint.FontMetrics fm = p.getFontMetrics();
+            p.setColor(Color.argb((int) (255 * ea), 0x0A, 0x0F, 0x16));
+            c.drawText("8", kx, ky - (fm.ascent + fm.descent) / 2f, p);
+            p.setTypeface(android.graphics.Typeface.MONOSPACE);
+            p.setTextSize(R * 0.068f);
+            p.setColor(Color.argb((int) (210 * ea), 0x9F, 0xD8, 0xFF));
+            c.drawText("ASK - THEN SHAKE", kx, ky + R * 0.78f, p);
+        }
         p.setTypeface(android.graphics.Typeface.DEFAULT);
         p.setTextAlign(Paint.Align.LEFT);
     }
@@ -2718,6 +2894,8 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawCircle(kxR, ky, ringR * 0.60f, pStroke);
         // v0.46: front half of the gear ball
         drawGearBall(c, kxL, ky, ea, t, true);
+        // v0.48: the Magic 8-Ball takes the centre when it's live
+        if (eightOn) drawEightBall(c, kxL, ky, ea);
         // front-half pods (tappable)
         for (int oi = 0; oi < n; oi++) {
             int i = order[oi];
@@ -5668,6 +5846,13 @@ public class GearworksView extends View implements SensorEventListener {
                             // each counted tap ticks a little higher
                             playSfx(sfxTick, 0.45f, 1f + tickTaps * 0.04f);
                         }
+                        return true;
+                    }
+                    // v0.48: the 8-ball button — above and a little
+                    // left of the E-stop, level with the ticker
+                    if (uiProg > 0.5f && hubProg < 0.3f && eightX > 0
+                            && Math.hypot(x - eightX, y - eightY) < u * 0.085f) {
+                        toggleEight();
                         return true;
                     }
                     // v0.31: the emergency stop — one press locks the dome
