@@ -123,6 +123,27 @@ public class GearworksView extends View implements SensorEventListener {
     private float fxProg = 0f, fxX = 0, fxY = 0;
     private long fxPressMs = 0;
     private double fxSpinT = 0;
+    // v0.62: every time the sphere opens, the four gear balls
+    // deal a fresh hand — layouts re-randomize from new seeds,
+    // and each ball draws a random speed tier for the visit
+    private int seedOuter = 7, seedInner = 21, seedBig = 33, seedCore = 47;
+    private float mulOuter = 1f, mulInner = 1f, mulBig = 1f, mulCore = 1f;
+    private double clkOuter = 0, clkInner = 0, clkBig = 0, clkCore = 0;
+    private double driftBig = 0, driftInner = 0, driftCore = 0;
+    private long lastFrameMs = 0;
+    private boolean wasUiOpen = false;
+    private static final float[] SPEED_TIERS = {0.4f, 0.7f, 1.0f, 1.7f};  // slower, slow, medium, fast
+
+    private void randomizeBalls() {
+        java.util.Random rr = new java.util.Random(SystemClock.uptimeMillis() * 31L + 7919L);
+        seedOuter = rr.nextInt(); seedInner = rr.nextInt();
+        seedBig = rr.nextInt(); seedCore = rr.nextInt();
+        ballN = 0; inN = 0; bigShell = null; coreShell = null;
+        mulOuter = SPEED_TIERS[rr.nextInt(4)];
+        mulInner = SPEED_TIERS[rr.nextInt(4)];
+        mulBig = SPEED_TIERS[rr.nextInt(4)];
+        mulCore = SPEED_TIERS[rr.nextInt(4)];
+    }
     private final float[] fxTapX = new float[6], fxTapY = new float[6];
     private final long[] fxTapMs = new long[6];
     private int fxTapIdx = 0;
@@ -3154,6 +3175,23 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     private void drawUi(Canvas c, double t) {
+        // v0.62: a fresh deal on every open, then advance the
+        // four ball clocks at their dealt speeds (accumulated,
+        // so a speed change never makes a ball jump)
+        if (uiOpen && !wasUiOpen) randomizeBalls();
+        wasUiOpen = uiOpen;
+        long nowMs = SystemClock.uptimeMillis();
+        if (lastFrameMs == 0) lastFrameMs = nowMs;
+        double dt = Math.min(0.05, (nowMs - lastFrameMs) / 1000.0);
+        lastFrameMs = nowMs;
+        double fxBoost = 1.0 + 0.9 * fxProg;
+        clkOuter += dt * mulOuter * fxBoost;
+        clkInner += dt * mulInner * fxBoost;
+        clkBig += dt * mulBig * fxBoost;
+        clkCore += dt * mulCore * fxBoost;
+        driftBig += dt * 0.045 * mulBig;
+        driftInner += dt * -0.06 * mulInner;
+        driftCore += dt * -0.13 * mulCore;
         float target = uiOpen ? 1f : 0f;
         uiProg += (target - uiProg) * 0.16f;
         if (Math.abs(target - uiProg) < 0.002f) uiProg = target;
@@ -4249,7 +4287,7 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     private void initBallGears() {
-        java.util.Random rnd = new java.util.Random(7);
+        java.util.Random rnd = new java.util.Random(seedOuter);
         final int N = 64;
         final float orbit = 0.335f;
         ballDir = new float[N * 3];
@@ -4346,7 +4384,7 @@ public class GearworksView extends View implements SensorEventListener {
             c.translate(gx, gy);
             c.rotate(phi);
             c.scale((float) s, (float) (s * squash));
-            double bang = fxSpinT * ballSpin[i] + ballPhase[i];
+            double bang = clkOuter * ballSpin[i] + ballPhase[i];
             if (ballStyle[i] < 0) {
                 drawDomeGearV(c, 0, 0, ringR * size, bang, alpha, i % 3, (i * 7 + 3) % 9);
             } else {
@@ -4374,7 +4412,7 @@ public class GearworksView extends View implements SensorEventListener {
     private int inN = 0;
 
     private void initInnerBallGears() {
-        java.util.Random rnd = new java.util.Random(21);
+        java.util.Random rnd = new java.util.Random(seedInner);
         final int N = 32;
         final float orbit = 0.20f;
         inDir = new float[N * 3];
@@ -4446,7 +4484,7 @@ public class GearworksView extends View implements SensorEventListener {
             rotM[0], rotM[3], rotM[6],
             rotM[1], rotM[4], rotM[7],
             rotM[2], rotM[5], rotM[8]};
-        float[] m = matMul(axisAngle(0.28f, 0.9f, 0.34f, -t * 0.06), tr);
+        float[] m = matMul(axisAngle(0.28f, 0.9f, 0.34f, driftInner), tr);
         final int NB = inN;
         float[] px = new float[NB], py = new float[NB], pz = new float[NB];
         for (int i = 0; i < NB; i++) {
@@ -4470,7 +4508,7 @@ public class GearworksView extends View implements SensorEventListener {
             float alpha = (float) (0.16 + 0.84 * (pz[i] + 1) / 2.0) * ea * 0.92f;
             float squash = (float) Math.max(0.30, Math.abs(pz[i]));
             float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
-            double bang = fxSpinT * inSpin[i] + inPhase[i];
+            double bang = clkInner * inSpin[i] + inPhase[i];
             c.save();
             c.translate(gx, gy);
             c.rotate(phi);
@@ -4571,15 +4609,15 @@ public class GearworksView extends View implements SensorEventListener {
         GearShell sh;
         float[] m;
         if (frameKind == 0) {
-            if (bigShell == null) bigShell = makeShell(33, 48, 0.3975f, 0.040f, 0.115f,
+            if (bigShell == null) bigShell = makeShell(seedBig, 48, 0.3975f, 0.040f, 0.115f,
                     0.128f, 0.118f, 0.108f, 9f, 0.100f, 7, 4);
             sh = bigShell;
-            m = matMul(axisAngle(0.9f, 0.35f, 0.55f, t * 0.045), rotM);
+            m = matMul(axisAngle(0.9f, 0.35f, 0.55f, driftBig), rotM);
         } else {
-            if (coreShell == null) coreShell = makeShell(47, 20, 0.115f, 0.014f, 0.040f,
+            if (coreShell == null) coreShell = makeShell(seedCore, 20, 0.115f, 0.014f, 0.040f,
                     0.042f, 0.038f, 0.034f, 16f, 0.032f, 4, 2);
             sh = coreShell;
-            m = matMul(rotM, axisAngle(-0.4f, 0.75f, -0.5f, -t * 0.13));
+            m = matMul(rotM, axisAngle(-0.4f, 0.75f, -0.5f, driftCore));
         }
         final int NB = sh.n;
         float[] px = new float[NB], py = new float[NB], pz = new float[NB];
@@ -4604,7 +4642,7 @@ public class GearworksView extends View implements SensorEventListener {
             float alpha = (float) (0.16 + 0.84 * (pz[i] + 1) / 2.0) * ea * 0.95f;
             float squash = (float) Math.max(0.30, Math.abs(pz[i]));
             float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
-            double bang = fxSpinT * sh.spin[i] + sh.phase[i];
+            double bang = (frameKind == 0 ? clkBig : clkCore) * sh.spin[i] + sh.phase[i];
             c.save();
             c.translate(gx, gy);
             c.rotate(phi);

@@ -5,6 +5,17 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.62 — a fresh deal every open
+
+Jeff: the gear balls should never look the same twice. Now
+every time the sphere opens, all four balls re-deal: brand
+new random layouts (chains of connected gears, new sizes,
+new hollow/solid mix per ball), and each ball independently
+draws one of four speeds — slower, slow, medium or fast —
+so one visit the core might crawl while the big shell races.
+Speeds run on accumulated clocks, so a new deal never makes
+a ball jump mid-spin.
+
 ## v0.61 — the door stays open in SHOWTIME
 
 Jeff's screenshot showed the trap: with SHOWTIME running the
