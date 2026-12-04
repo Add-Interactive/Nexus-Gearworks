@@ -5,6 +5,26 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.45 — settings: sound, tile colours, and a true iris dome
+
+Three of Jeff's asks in one build.
+
+SETTINGS. A SOUND switch joins the hub switch bank (13 now) —
+tap it and every dome clack, tick and steam vent goes silent;
+the choice is saved. In the SYS drawer's GEARWORKS section,
+Time Tile Colour and Date Tile Colour rows cycle each tile
+set through five finishes — Copper, Chrome, Brass, Midnight,
+Emerald — independently, saved per set.
+
+THE DOME IS AN IRIS NOW. The plates used to slide in from
+nearly a full radius out and fade as they came — Jeff called
+it: it should open and close in place like a camera shutter.
+Each plate now pivots on a pin at its rim corner and swings
+like a shutter blade: seated at rest, swinging ~72 degrees
+aside and tucking along the rim as it opens, the centre
+clearing progressively, every bay, trace and bolt riding
+its plate. No slide, no fade.
+
 ## v0.44 — gimbal gears, like the NASA training rings
 
 Jeff refined the v0.42 pair: the two centre gears shouldn't be

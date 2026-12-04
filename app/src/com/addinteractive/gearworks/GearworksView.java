@@ -244,8 +244,11 @@ public class GearworksView extends View implements SensorEventListener {
         sfxSteam = finishPcm(f);
     }
 
+    private boolean soundOn = true, soundLoaded = false;
+
     private void playSfx(short[] pcm, float vol, float rate) {
-        if (pcm == null) return;
+        if (!soundLoaded) { soundLoaded = true; soundOn = prefs().getBoolean("sound_on", true); }
+        if (pcm == null || !soundOn) return;
         try {
             final AudioTrack tr = new AudioTrack(AudioManager.STREAM_MUSIC, (int) (22050 * rate),
                 AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT,
@@ -341,7 +344,27 @@ public class GearworksView extends View implements SensorEventListener {
         {"Security", Settings.ACTION_SECURITY_SETTINGS},
         {"Location", Settings.ACTION_LOCATION_SOURCE_SETTINGS},
         {"About Phone", Settings.ACTION_DEVICE_INFO_SETTINGS},
+        {"Time Tile Colour", "gearworks.TILETIME"},
+        {"Date Tile Colour", "gearworks.TILEDATE"},
     };
+    // v0.45: user tile colour themes — face stops x6, stack A/B,
+    // edge, lit line, text lip, text face. Cycled from the SYS
+    // drawer's GEARWORKS section, saved per tile set.
+    private static final int[][] TILE_THEMES = {
+        {0xFFFFE9C4, 0xFFF7B98A, 0xFFDD9259, 0xFF8A4B26, 0xFFCE7F47, 0xFFF2C49B, 0xFF5A3418, 0xFF6E3F1E, 0xFF2A1408, 0xCCF7B98A, 0xBFFFE3C2, 0xFF2A1408}, // copper
+        {0xFFFFFFFF, 0xFFE8EDF2, 0xFFC3CCD6, 0xFF7E8A99, 0xFFB9C4D1, 0xFFF4F7FA, 0xFF4A5563, 0xFF5A6675, 0xFF141A21, 0xCCE8EDF2, 0xBFFFFFFF, 0xFF141A21}, // chrome
+        {0xFFFFF3C4, 0xFFF5D67A, 0xFFE0B84F, 0xFF9A741F, 0xFFD9A83F, 0xFFF7E29A, 0xFF5E4A12, 0xFF6E5716, 0xFF2A2006, 0xCCF5D67A, 0xBFFFF3C4, 0xFF2A2006}, // brass
+        {0xFF9FB6CC, 0xFF5F7A94, 0xFF38506B, 0xFF16283D, 0xFF2C435F, 0xFF54708C, 0xFF101B29, 0xFF182635, 0xFF05090F, 0xCC9FB6CC, 0xBF0B1626, 0xFFD9ECFF}, // midnight
+        {0xFFD9FFE9, 0xFF8AE8B4, 0xFF4FC47E, 0xFF1E7A46, 0xFF3FAE6C, 0xFF9BEBBE, 0xFF0F4023, 0xFF14522D, 0xFF04170B, 0xCC8AE8B4, 0xBFD9FFE9, 0xFF04170B}, // emerald
+    };
+    private int tileTime = 0, tileDate = 0;
+    private boolean tileLoaded = false;
+    private void ensureTilePrefs() {
+        if (tileLoaded) return;
+        tileLoaded = true;
+        tileTime = prefs().getInt("tile_time", 0);
+        tileDate = prefs().getInt("tile_date", 0);
+    }
     private int tapCount = 0;
     private long lastTapMs = 0;
     private float downX, downY, lastTouchY;
@@ -1221,14 +1244,24 @@ public class GearworksView extends View implements SensorEventListener {
         // ---------- the six plates ----------
         for (int i = 0; i < 6; i++) {
             float pi = clamp(domeProg * 1.35f - i * 0.058f, 0f, 1f);
-            if (pi <= 0f) continue;
             float pe = 1f - (float) Math.pow(1f - pi, 3);
-            float alpha = clamp(pi * 1.7f, 0f, 1f) * e;
+            float alpha = clamp(domeProg * 2.5f, 0f, 1f) * e;
             double a0 = Math.toRadians(-90 + i * 60 - 1.8), a1 = Math.toRadians(-90 + (i + 1) * 60 + 1.8);
             double bis = Math.toRadians(-90 + i * 60 + 30);
-            float off = (1f - pe) * R * 0.92f;
-            float ox = cx + (float) Math.cos(bis) * off, oy = cy + (float) Math.sin(bis) * off;
-            double rot = (1f - pe) * 0.38;
+            // v0.45: camera-iris motion (Jeff) — no more sliding
+            // in from outside, no fade. Each plate pivots on a
+            // pin at its rim corner and swings in place like a
+            // shutter blade: rot 0 seated home, ~72 degrees
+            // swung aside and tucked along the rim at full
+            // open. The plate centre rides the pivot arc, so
+            // every bay, trace and bolt swings with its plate.
+            double rot = (1f - pe) * 1.25;
+            double pvx = cx + Math.cos(bis + Math.PI / 6) * R * 0.995;
+            double pvy = cy + Math.sin(bis + Math.PI / 6) * R * 0.995;
+            double cr = Math.cos(rot), sn = Math.sin(rot);
+            double dx0 = cx - pvx, dy0 = cy - pvy;
+            float ox = (float) (pvx + dx0 * cr - dy0 * sn);
+            float oy = (float) (pvy + dx0 * sn + dy0 * cr);
             double bx = Math.cos(bis + rot), by = Math.sin(bis + rot);
             double qx = -by, qy = bx;
             // hydraulic piston: barrel anchored at the rim, rod riding
@@ -2071,21 +2104,23 @@ public class GearworksView extends View implements SensorEventListener {
         p.setStyle(Paint.Style.FILL); p.setColor(0xA6000000);
         c.drawRoundRect(cx - w / 2f, cy - h / 2f + h * 0.10f, cx + w / 2f, cy + h / 2f + h * 0.10f, w * 0.10f, w * 0.10f, p);
         // Jeff (v0.18): the same 5-high stack as the time tiles
+        ensureTilePrefs();
+        int[] TD = TILE_THEMES[tileDate];
         for (int k = 4; k >= 1; k--) {
             float ox = k * w * 0.020f, oy = k * h * 0.055f;
             p.setStyle(Paint.Style.FILL);
-            p.setColor(k % 2 == 0 ? 0xFF5A3418 : 0xFF6E3F1E);
+            p.setColor(k % 2 == 0 ? TD[6] : TD[7]);
             c.drawRoundRect(cx - w / 2f + ox, cy - h / 2f + oy, cx + w / 2f + ox, cy + h / 2f + oy, w * 0.10f, w * 0.10f, p);
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(1f, h * 0.022f));
-            pStroke.setColor(0xFF2A1408);
+            pStroke.setColor(TD[8]);
             c.drawRoundRect(cx - w / 2f + ox, cy - h / 2f + oy, cx + w / 2f + ox, cy + h / 2f + oy, w * 0.10f, w * 0.10f, pStroke);
-            pStroke.setColor(0xCCF7B98A);
+            pStroke.setColor(TD[9]);
             c.drawLine(cx - w / 2f + ox + w * 0.10f, cy + h / 2f + oy - h * 0.02f,
                        cx + w / 2f + ox - w * 0.10f, cy + h / 2f + oy - h * 0.02f, pStroke);
         }
         Shader face = new LinearGradient(0, cy - h / 2f, 0, cy + h / 2f,
-            new int[]{0xFFFFE9C4, 0xFFF7B98A, 0xFFDD9259, 0xFF8A4B26, 0xFFCE7F47, 0xFFF2C49B},
+            new int[]{TD[0], TD[1], TD[2], TD[3], TD[4], TD[5]},
             new float[]{0f, 0.30f, 0.46f, 0.54f, 0.68f, 1f}, Shader.TileMode.CLAMP);
         p.setShader(face);
         c.drawRoundRect(cx - w / 2f, cy - h / 2f, cx + w / 2f, cy + h / 2f, w * 0.10f, w * 0.10f, p);
@@ -2103,16 +2138,16 @@ public class GearworksView extends View implements SensorEventListener {
         c.restore();
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1f, h * 0.03f));
-        pStroke.setColor(0xE62A1408);
+        pStroke.setColor((TD[8] & 0x00FFFFFF) | 0xE6000000);
         c.drawLine(cx - w / 2f, cy, cx + w / 2f, cy, pStroke);
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(h * 0.52f);
         Paint.FontMetrics fm2 = p.getFontMetrics();
-        p.setColor(0xBFFFE3C2);
+        p.setColor(TD[10]);
         c.drawText(text, cx, cy - (fm2.ascent + fm2.descent) / 2f + h * 0.035f, p);
-        p.setColor(0xFF2A1408);
+        p.setColor(TD[11]);
         c.drawText(text, cx, cy - (fm2.ascent + fm2.descent) / 2f, p);
         p.setTextAlign(Paint.Align.LEFT);
     }
@@ -2127,16 +2162,18 @@ public class GearworksView extends View implements SensorEventListener {
         // Jeff (v0.17): the STACK — four more tiles under the face tile
         // (5 high), each stepped down-right with its own lit edge, so
         // the digit reads as a physical deck of copper cards.
+        ensureTilePrefs();
+        int[] TT = TILE_THEMES[tileTime];
         for (int k = 4; k >= 1; k--) {
             float ox = k * cardW * 0.014f, oy = k * cardH * 0.020f;
             p.setStyle(Paint.Style.FILL);
-            p.setColor(k % 2 == 0 ? 0xFF5A3418 : 0xFF6E3F1E);
+            p.setColor(k % 2 == 0 ? TT[6] : TT[7]);
             c.drawRoundRect(cx - cardW / 2f + ox, cy - cardH / 2f + oy, cx + cardW / 2f + ox, cy + cardH / 2f + oy, cardW * 0.08f, cardW * 0.08f, p);
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(1f, cardH * 0.008f));
-            pStroke.setColor(0xFF2A1408);
+            pStroke.setColor(TT[8]);
             c.drawRoundRect(cx - cardW / 2f + ox, cy - cardH / 2f + oy, cx + cardW / 2f + ox, cy + cardH / 2f + oy, cardW * 0.08f, cardW * 0.08f, pStroke);
-            pStroke.setColor(0xCCF7B98A);
+            pStroke.setColor(TT[9]);
             c.drawLine(cx - cardW / 2f + ox + cardW * 0.08f, cy + cardH / 2f + oy - cardH * 0.006f,
                        cx + cardW / 2f + ox - cardW * 0.08f, cy + cardH / 2f + oy - cardH * 0.006f, pStroke);
         }
@@ -2175,8 +2212,10 @@ public class GearworksView extends View implements SensorEventListener {
         c.translate(-cx, -cy);
         // Jeff (v0.14): COPPER tiles — warm metal with a bright
         // shine band rolling through the middle stops.
+        ensureTilePrefs();
+        int[] TT = TILE_THEMES[tileTime];
         Shader face = new LinearGradient(0, t, 0, b,
-            new int[]{0xFFFFE9C4, 0xFFF7B98A, 0xFFDD9259, 0xFF8A4B26, 0xFFCE7F47, 0xFFF2C49B},
+            new int[]{TT[0], TT[1], TT[2], TT[3], TT[4], TT[5]},
             new float[]{0f, 0.30f, 0.46f, 0.54f, 0.68f, 1f}, Shader.TileMode.CLAMP);
         p.setShader(face); p.setStyle(Paint.Style.FILL);
         c.drawRoundRect(l, t, r, b, cardW * 0.08f, cardW * 0.08f, p);
@@ -2185,9 +2224,9 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextAlign(Paint.Align.CENTER);
         p.setTextSize(cardH * 0.74f);
         Paint.FontMetrics fm = p.getFontMetrics();
-        p.setColor(0xBFFFE3C2); // engraved: warm light lip below, dark face above
+        p.setColor(TT[10]); // engraved: light lip below, dark face above
         c.drawText(String.valueOf(digit), cx, cy - (fm.ascent + fm.descent) / 2f + cardH * 0.014f, p);
-        p.setColor(0xFF2A1408);
+        p.setColor(TT[11]);
         c.drawText(String.valueOf(digit), cx, cy - (fm.ascent + fm.descent) / 2f, p);
         if (shade > 0.01f) {
             p.setColor(Color.argb((int) (shade * 200), 0, 0, 0));
@@ -3738,8 +3777,8 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     // ================= v0.21: the Control Hub, rebuilt =================
-    private static final String[] SW_IDS = {"wifi", "bt", "torch", "air", "dnd", "loc", "rot", "hot", "pwr", "nfc", "data", "abr"};
-    private static final String[] SW_LABELS = {"WI-FI", "BLUETOOTH", "TORCH", "AIRPLANE", "SILENCE", "LOCATION", "ROTATION", "HOTSPOT", "POWER SAVER", "NFC", "DATA SAVER", "AUTO-BRIGHT"};
+    private static final String[] SW_IDS = {"wifi", "bt", "torch", "air", "dnd", "loc", "rot", "hot", "pwr", "nfc", "data", "abr", "snd"};
+    private static final String[] SW_LABELS = {"WI-FI", "BLUETOOTH", "TORCH", "AIRPLANE", "SILENCE", "LOCATION", "ROTATION", "HOTSPOT", "POWER SAVER", "NFC", "DATA SAVER", "AUTO-BRIGHT", "SOUND"};
     private final float[] dialAnim = {0f, 0f, 0f, 0f};
 
     private void loadSwOrder() {
@@ -3786,11 +3825,17 @@ public class GearworksView extends View implements SensorEventListener {
             case "nfc": return nfcOn;
             case "data": return dataSaverOn;
             case "abr": return autoBright;
+            case "snd": return soundOn;
             default: return false;
         }
     }
     private void swAction(String id) {
         switch (id) {
+            case "snd":
+                if (!soundLoaded) { soundLoaded = true; soundOn = prefs().getBoolean("sound_on", true); }
+                soundOn = !soundOn;
+                prefs().edit().putBoolean("sound_on", soundOn).apply();
+                break;
             case "wifi":
                 try { launch(new Intent("android.settings.panel.action.INTERNET_CONNECTIVITY")); }
                 catch (Exception ex) { launch(new Intent(Settings.ACTION_WIFI_SETTINGS)); }
@@ -3876,6 +3921,7 @@ public class GearworksView extends View implements SensorEventListener {
             case "data": launch(new Intent("android.settings.DATA_SAVER_SETTINGS")); break;
             case "abr": launch(new Intent(Settings.ACTION_DISPLAY_SETTINGS)); break;
             case "hot": launch(new Intent("android.settings.TETHER_SETTINGS")); break;
+            case "snd": launch(new Intent(Settings.ACTION_SOUND_SETTINGS)); break;
         }
     }
     private void applySlider(int which, float v) {
@@ -4144,6 +4190,28 @@ public class GearworksView extends View implements SensorEventListener {
                 }
                 c.drawCircle(cx, cy, s * 0.12f, p);
                 break;
+            case "snd": {
+                Path sp = new Path();
+                sp.moveTo(cx - s * 0.55f, cy - s * 0.18f);
+                sp.lineTo(cx - s * 0.22f, cy - s * 0.18f);
+                sp.lineTo(cx + s * 0.18f, cy - s * 0.52f);
+                sp.lineTo(cx + s * 0.18f, cy + s * 0.52f);
+                sp.lineTo(cx - s * 0.22f, cy + s * 0.18f);
+                sp.lineTo(cx - s * 0.55f, cy + s * 0.18f);
+                sp.close();
+                c.drawPath(sp, p);
+                if (on) {
+                    for (int i = 0; i < 2; i++) {
+                        float rr = s * (0.42f + i * 0.24f);
+                        RectF ov = new RectF(cx + s * 0.28f - rr, cy - rr, cx + s * 0.28f + rr, cy + rr);
+                        c.drawArc(ov, -55f, 110f, false, pStroke);
+                    }
+                } else {
+                    c.drawLine(cx + s * 0.30f, cy - s * 0.30f, cx + s * 0.72f, cy + s * 0.30f, pStroke);
+                    c.drawLine(cx + s * 0.72f, cy - s * 0.30f, cx + s * 0.30f, cy + s * 0.30f, pStroke);
+                }
+                break;
+            }
             default: // hot: broadcast
                 c.drawCircle(cx, cy, s * 0.11f, p);
                 for (int sd = -1; sd <= 1; sd += 2) {
@@ -5476,7 +5544,7 @@ public class GearworksView extends View implements SensorEventListener {
             for (int gi = 0; gi < 3; gi++)
                 drawBrassGear(c, dx + dw - u * 0.006f, dTop + dH * (0.28f + gi * 0.22f), u * 0.017f,
                     drawerProgL * 540 + gi * 40, e * drawerProgL);
-            String[][] groups = {{"GEARWORKS", "0"}, {"CONNECT", "2", "3"}, {"DEVICE", "4", "5", "6", "7"}, {"SYSTEM", "1", "8", "9", "10"}};
+            String[][] groups = {{"GEARWORKS", "0", "11", "12"}, {"CONNECT", "2", "3"}, {"DEVICE", "4", "5", "6", "7"}, {"SYSTEM", "1", "8", "9", "10"}};
             float secX = dx + u * 0.020f, secW = dw - u * 0.040f;
             float sy = dTop + titleH + u * 0.016f;
             int itemIdx = 0;
@@ -5759,6 +5827,14 @@ public class GearworksView extends View implements SensorEventListener {
                                         drawerL = false;
                                         if ("gearworks.HOME".equals(SYS_LINKS[drIdxL.get(hi)][1])) {
                                             requestSetHome();
+                                        } else if ("gearworks.TILETIME".equals(SYS_LINKS[drIdxL.get(hi)][1])) {
+                                            ensureTilePrefs();
+                                            tileTime = (tileTime + 1) % TILE_THEMES.length;
+                                            prefs().edit().putInt("tile_time", tileTime).apply();
+                                        } else if ("gearworks.TILEDATE".equals(SYS_LINKS[drIdxL.get(hi)][1])) {
+                                            ensureTilePrefs();
+                                            tileDate = (tileDate + 1) % TILE_THEMES.length;
+                                            prefs().edit().putInt("tile_date", tileDate).apply();
                                         } else {
                                             launch(new Intent(SYS_LINKS[drIdxL.get(hi)][1]));
                                         }
