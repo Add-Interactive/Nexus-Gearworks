@@ -5,6 +5,20 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.52 — the gear ball, connected
+
+Jeff: the ball of gears needs more detail and layering —
+more gears in between, sizes varied more, gears that connect,
+but still see-through. The ball is rebuilt as chains of gears
+walked across the sphere: 30 gears now (was 18), each placed
+a rim's touch from the last so neighbours kiss like a meshed
+train, sizes spread from tiny pinions to three big hero gears,
+and each gear counter-rotates against its chain neighbours
+at a speed set by its size — small gears spin fast, big ones
+slow. A gentle spacing pass keeps chains from swallowing each
+other, and the depth fade runs deeper so the back of the ball
+ghosts and you can still see through it to the well.
+
 ## v0.51 — the menu stays open
 
 Bug from Jeff's phone: the word-pattern menu closed the

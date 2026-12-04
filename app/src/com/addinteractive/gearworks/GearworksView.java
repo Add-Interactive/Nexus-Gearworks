@@ -3817,15 +3817,99 @@ public class GearworksView extends View implements SensorEventListener {
         drawDomeGear(c, kx, ky, ringR * 0.115f, t * 2.2, 0.16f * ea, 0);
     }
 
+    // v0.52: the gear ball's layout — chains of rim-touching
+    // gears walked across the sphere, sizes spread wide, each
+    // gear counter-rotating against its chain neighbours like
+    // a meshed train, sparse enough to see through the ball
+    private float[] ballDir, ballRadF, ballPhase, ballSpin;
+    private int ballN = 0;
+
+    private static float[] rotVecF(float[] v, float[] ax, float ang) {
+        double cA = Math.cos(ang), sA = Math.sin(ang);
+        double dot = ax[0] * v[0] + ax[1] * v[1] + ax[2] * v[2];
+        return new float[]{
+            (float) (v[0] * cA + (ax[1] * v[2] - ax[2] * v[1]) * sA + ax[0] * dot * (1 - cA)),
+            (float) (v[1] * cA + (ax[2] * v[0] - ax[0] * v[2]) * sA + ax[1] * dot * (1 - cA)),
+            (float) (v[2] * cA + (ax[0] * v[1] - ax[1] * v[0]) * sA + ax[2] * dot * (1 - cA))};
+    }
+
+    private static float[] normF(float x, float y, float z) {
+        double l = Math.sqrt(x * x + y * y + z * z);
+        if (l < 1e-6) return new float[]{1, 0, 0};
+        return new float[]{(float) (x / l), (float) (y / l), (float) (z / l)};
+    }
+
+    private void initBallGears() {
+        java.util.Random rnd = new java.util.Random(7);
+        final int N = 30;
+        final float orbit = 0.335f;
+        ballDir = new float[N * 3];
+        ballRadF = new float[N];
+        ballPhase = new float[N];
+        ballSpin = new float[N];
+        int placed = 0, chain = 0;
+        while (placed < N) {
+            double sy = 1.0 - ((chain * 5 + 2) % 12) / 11.0 * 2.0;
+            double sr = Math.sqrt(Math.max(0, 1 - sy * sy));
+            double st = (chain * 5 + 2) * 2.399963;
+            float[] d = new float[]{(float) (Math.cos(st) * sr), (float) sy, (float) (Math.sin(st) * sr)};
+            float[] prev = null;
+            float rPrev = 0;
+            int len = 4 + rnd.nextInt(3);
+            int chainSign = (chain % 2 == 0) ? 1 : -1;
+            for (int k = 0; k < len && placed < N; k++) {
+                float r;
+                if (placed == 0) r = 0.108f;
+                else if (placed == 1) r = 0.097f;
+                else if (placed == 2) r = 0.089f;
+                else r = 0.034f + 0.078f * (float) Math.pow(rnd.nextFloat(), 1.4);
+                if (prev != null) {
+                    float step = (rPrev + r) * 0.94f / orbit;
+                    float[] rv = normF(rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1);
+                    float[] axis = normF(prev[1] * rv[2] - prev[2] * rv[1],
+                                         prev[2] * rv[0] - prev[0] * rv[2],
+                                         prev[0] * rv[1] - prev[1] * rv[0]);
+                    d = rotVecF(prev, axis, step);
+                }
+                ballDir[placed * 3] = d[0]; ballDir[placed * 3 + 1] = d[1]; ballDir[placed * 3 + 2] = d[2];
+                ballRadF[placed] = r;
+                ballPhase[placed] = rnd.nextFloat() * 360f;
+                ballSpin[placed] = chainSign * ((k % 2 == 0) ? 1f : -1f) * 14f * (0.07f / r);
+                prev = d; rPrev = r;
+                placed++;
+            }
+            chain++;
+        }
+        // gentle relaxation: no two gears closer than 80% of
+        // rim-touching, so chains kiss but never swallow each other
+        for (int pass = 0; pass < 3; pass++) {
+            for (int i = 0; i < N; i++) {
+                for (int j = i + 1; j < N; j++) {
+                    float ax = ballDir[i * 3], ay = ballDir[i * 3 + 1], az = ballDir[i * 3 + 2];
+                    float bx = ballDir[j * 3], by = ballDir[j * 3 + 1], bz = ballDir[j * 3 + 2];
+                    float dx = ax - bx, dy = ay - by, dz = az - bz;
+                    float chord = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    float minChord = (ballRadF[i] + ballRadF[j]) * 0.80f / orbit;
+                    if (chord < minChord && chord > 1e-4f) {
+                        float push = (minChord - chord) * 0.5f / chord;
+                        float[] na = normF(ax + dx * push, ay + dy * push, az + dz * push);
+                        float[] nb = normF(bx - dx * push, by - dy * push, bz - dz * push);
+                        ballDir[i * 3] = na[0]; ballDir[i * 3 + 1] = na[1]; ballDir[i * 3 + 2] = na[2];
+                        ballDir[j * 3] = nb[0]; ballDir[j * 3 + 1] = nb[1]; ballDir[j * 3 + 2] = nb[2];
+                    }
+                }
+            }
+        }
+        ballN = placed;
+    }
+
     private void drawGearBall(Canvas c, float kx, float ky, float ea, double t, boolean front) {
         if (rotM == null) return;
-        final int NB = 18;
+        if (ballDir == null) initBallGears();
+        final int NB = ballN;
         float[] px = new float[NB], py = new float[NB], pz = new float[NB];
         for (int i = 0; i < NB; i++) {
-            double yy = 1.0 - (i / (double) (NB - 1)) * 2.0;
-            double rr = Math.sqrt(Math.max(0, 1 - yy * yy));
-            double th = i * 2.399963;
-            double bx = Math.cos(th) * rr, by = yy, bz = Math.sin(th) * rr;
+            double bx = ballDir[i * 3], by = ballDir[i * 3 + 1], bz = ballDir[i * 3 + 2];
             double x2 = rotM[0] * bx + rotM[1] * by + rotM[2] * bz;
             double y2 = rotM[3] * bx + rotM[4] * by + rotM[5] * bz;
             double z2 = rotM[6] * bx + rotM[7] * by + rotM[8] * bz;
@@ -3841,16 +3925,15 @@ public class GearworksView extends View implements SensorEventListener {
             double s = 1.0 / (1.0 - 0.42 * pz[i]);
             float gx = kx + px[i] * ringR * 0.335f;
             float gy = ky + py[i] * ringR * 0.335f;
-            float size = 0.048f + 0.0052f * ((i * 29) % 10);
-            float alpha = (float) (0.30 + 0.70 * (pz[i] + 1) / 2.0) * ea;
+            float size = ballRadF[i];
+            float alpha = (float) (0.16 + 0.84 * (pz[i] + 1) / 2.0) * ea;
             float squash = (float) Math.max(0.30, Math.abs(pz[i]));
             float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
-            double spd = (i % 2 == 0 ? 14.0 : -11.0) * (0.07 / size);
             c.save();
             c.translate(gx, gy);
             c.rotate(phi);
             c.scale((float) s, (float) (s * squash));
-            drawDomeGear(c, 0, 0, ringR * size, t * spd + i * 47.0, alpha, i % 3);
+            drawDomeGear(c, 0, 0, ringR * size, t * ballSpin[i] + ballPhase[i], alpha, i % 3);
             c.restore();
         }
         if (!front) {
