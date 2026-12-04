@@ -1159,12 +1159,12 @@ public class GearworksView extends View implements SensorEventListener {
     // the light comes from behind it, a pale halo and a lit rim.
     private void drawFxButton(Canvas c) {
         float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
-        fxX = W * 0.49f; fxY = H * 0.8194f;   // v0.65: Jeff pointed at the clearing in his crop — the button centres there now
+        fxX = W * 0.413f; fxY = H * 0.8255f;   // v0.66: Jeff's X mark, measured off his screenshot
         if (a <= 0.01f) return;
         float ex = fxX, ey = fxY;
         long now = SystemClock.uptimeMillis();
         float press = now - fxPressMs < 180 ? 0.90f : 1f;
-        float R = u * 0.058f * press;
+        float R = u * 0.0435f * press;   // v0.66: Jeff — 25% smaller
         p.setStyle(Paint.Style.FILL);
         if (fxOn) {
             // v0.63: Jeff — no effects on the button itself,

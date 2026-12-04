@@ -5,6 +5,13 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.66 — on the X, and smaller
+
+Jeff marked an X on a screenshot: the FX button moves to
+centre exactly on it (left of its v0.65 spot, in the chip
+clearing above the 8-BALL label, clear of the balance
+wheel), and the button shrinks 25%.
+
 ## v0.65 — the black button moves to the clearing
 
 Jeff circled it in a zoomed crop: the FX button now sits
