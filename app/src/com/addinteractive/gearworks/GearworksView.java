@@ -1168,40 +1168,40 @@ public class GearworksView extends View implements SensorEventListener {
         float ex = eightX, ey = eightY;
         long now = SystemClock.uptimeMillis();
         float press = now - eightPressMs < 180 ? 0.90f : 1f;
-        float R = u * 0.055f * press;
+        // v0.50: a blue push button in the E-stop's style, just
+        // smaller — black bezel, steel-blue collar, domed cap,
+        // dark blue at rest, bright backlit blue when live
+        float R = u * 0.058f * press;
         p.setStyle(Paint.Style.FILL);
         if (eightOn) {
             float pulse = 0.75f + 0.25f * (float) Math.sin(now * 0.006);
-            p.setColor(Color.argb((int) (60 * a * pulse), 0x38, 0xB6, 0xFF));
-            c.drawCircle(ex, ey, R * 1.65f, p);
-            p.setColor(Color.argb((int) (90 * a * pulse), 0x38, 0xB6, 0xFF));
-            c.drawCircle(ex, ey, R * 1.30f, p);
-            Shader lit = new RadialGradient(ex - R * 0.25f, ey - R * 0.3f, R * 1.2f,
-                new int[]{0xFFBEE7FF, 0xFF38B6FF, 0xFF0B5FA5},
-                new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
-            p.setShader(lit);
-            p.setColor(Color.argb((int) (250 * a), 0xFF, 0xFF, 0xFF));
-            c.drawCircle(ex, ey, R, p);
-            p.setShader(null);
-        } else {
-            p.setColor(Color.argb((int) (240 * a), 0x0A, 0x1A, 0x33));
-            c.drawCircle(ex, ey, R, p);
-            pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0026f));
-            pStroke.setColor(Color.argb((int) (220 * a), 0x2A, 0x55, 0x8F));
-            c.drawCircle(ex, ey, R * 0.92f, pStroke);
+            p.setColor(Color.argb((int) (55 * a * pulse), 0x38, 0xB6, 0xFF));
+            c.drawCircle(ex, ey, R * 1.60f, p);
+            p.setColor(Color.argb((int) (85 * a * pulse), 0x38, 0xB6, 0xFF));
+            c.drawCircle(ex, ey, R * 1.28f, p);
         }
-        p.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        p.setTextAlign(Paint.Align.CENTER);
-        p.setTextSize(R * 0.95f);
-        Paint.FontMetrics fm = p.getFontMetrics();
-        p.setColor(eightOn ? Color.argb((int) (255 * a), 0xFF, 0xFF, 0xFF)
-                           : Color.argb((int) (230 * a), 0x7F, 0xA8, 0xD9));
-        c.drawText("8", ex, ey - (fm.ascent + fm.descent) / 2f, p);
+        p.setColor(Color.argb((int) (235 * a), 0x2A, 0x2A, 0x2E));
+        c.drawCircle(ex, ey, R * 1.13f, p);
+        p.setColor(Color.argb((int) (240 * a), 0x1D, 0x3A, 0x66));
+        c.drawCircle(ex, ey, R, p);
+        p.setColor(Color.argb((int) (240 * a), 0x10, 0x10, 0x12));
+        c.drawCircle(ex, ey, R * 0.86f, p);
+        float mr = R * 0.74f;
+        p.setColor(Color.argb((int) (245 * a), eightOn ? 0x0B : 0x08, eightOn ? 0x4E : 0x1E, eightOn ? 0xA5 : 0x40));
+        c.drawCircle(ex, ey + mr * 0.12f, mr, p);
+        p.setColor(Color.argb((int) (250 * a), eightOn ? 0x38 : 0x1D, eightOn ? 0xB6 : 0x4E, eightOn ? 0xFF : 0x89));
+        c.drawCircle(ex, ey, mr * 0.92f, p);
+        p.setColor(Color.argb((int) ((eightOn ? 130 : 70) * a), 0xFF, 0xFF, 0xFF));
+        c.drawOval(new RectF(ex - mr * 0.52f, ey - mr * 0.64f, ex - mr * 0.04f, ey - mr * 0.28f), p);
+        if (eightOn) {
+            p.setColor(Color.argb((int) (190 * a), 0xC8, 0xEC, 0xFF));
+            c.drawCircle(ex, ey, mr * 0.30f, p);
+        }
         p.setTypeface(android.graphics.Typeface.MONOSPACE);
-        p.setTextSize(u * 0.017f);
-        p.setColor(Color.argb((int) (210 * a), 0x9F, 0xD8, 0xFF));
-        c.drawText("8-BALL", ex, ey - R * 1.38f, p);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(u * 0.019f);
+        p.setColor(Color.argb((int) (220 * a), 0x9F, 0xD8, 0xFF));
+        c.drawText("8-BALL", ex, ey - R * 1.32f, p);
         p.setTypeface(android.graphics.Typeface.DEFAULT);
         p.setTextAlign(Paint.Align.LEFT);
     }
@@ -2859,7 +2859,12 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     private void drawRing(Canvas c, float e, double t) {
+        // v0.50: icon edit arms only from the CENTRE band — the
+        // top and bottom strips stay clear for buttons (holding
+        // the 8-ball button used to open edit mode too)
         if (touchDown && !dragging && !hubOpen && !longPressFired && downTimeMs > 0
+                && eightDownMs == 0
+                && downY > H * 0.20f && downY < H * 0.78f
                 && domeProg < 0.5f && SystemClock.uptimeMillis() - downTimeMs > 550) {
             longPressFired = true;
             editMode = true;
@@ -5907,9 +5912,10 @@ public class GearworksView extends View implements SensorEventListener {
                 // v0.49: an open 8-ball menu swallows the touch;
                 // the button tracks its own press for long-press
                 if (eightMenu) return true;
+                eightDownMs = 0; eightLongFired = false;
                 if (uiProg > 0.5f && hubProg < 0.3f && eightX > 0
                         && Math.hypot(x - eightX, y - eightY) < u * 0.085f) {
-                    eightDownMs = downTimeMs; eightLongFired = false;
+                    eightDownMs = downTimeMs;
                     eightDownX = x; eightDownY = y;
                 }
                 // v0.27: terminal windows sit on top — drag by title,
@@ -6043,6 +6049,7 @@ public class GearworksView extends View implements SensorEventListener {
                                 picked = true;
                             }
                         }
+                        eightDownMs = 0; eightLongFired = false;
                         eightMenu = false;
                         if (picked && !eightOn) toggleEight();
                         return true;

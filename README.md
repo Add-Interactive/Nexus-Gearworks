@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.50 — edit stays in the centre, button goes E-stop style
+
+Two fixes from Jeff's phone: holding the 8-ball button was
+also tripping the sphere's long-press icon edit — the edit
+gesture had no area limit at all. Icon edit now arms only
+from the centre band of the screen (roughly the middle 20% to
+78% of the height); the top and bottom strips stay clear for
+buttons, the ones we have and the ones still coming. And the
+8-ball button is no longer a little ball: it's a blue push
+button built like the E-stop, just smaller — black bezel,
+steel-blue collar, domed cap, dark blue at rest and bright
+backlit blue when the ball is live.
+
 ## v0.49 — word patterns for the 8-Ball
 
 Long-press the blue 8 button and a menu opens: the ball can
