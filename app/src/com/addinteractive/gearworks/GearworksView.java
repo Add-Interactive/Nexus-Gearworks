@@ -218,6 +218,7 @@ public class GearworksView extends View implements SensorEventListener {
         PACK_JOB, PACK_DRAMA, PACK_FOOD, PACK_GAME, PACK_TATTOO, PACK_SORRY
     };
     private boolean eightMenu = false, eightLongFired = false, eightPackLoaded = false;
+    private boolean eightMenuFromHold = false;
     private long eightDownMs = 0;
     private float eightDownX = 0, eightDownY = 0;
     private int eightPack = 0;
@@ -1159,6 +1160,7 @@ public class GearworksView extends View implements SensorEventListener {
                 && SystemClock.uptimeMillis() - eightDownMs > 550) {
             eightLongFired = true;
             eightMenu = true;
+            eightMenuFromHold = true;
             ensureSfx();
             playSfx(sfxTick, 0.5f, 1.1f);
         }
@@ -6035,6 +6037,14 @@ public class GearworksView extends View implements SensorEventListener {
                     // a row picks the pack (and wakes the ball),
                     // anywhere else just closes it
                     if (eightMenu) {
+                        // v0.51: the release that OPENED the menu
+                        // is not a choice — it just lets go. The
+                        // next, fresh tap is the one that picks.
+                        if (eightMenuFromHold) {
+                            eightMenuFromHold = false;
+                            eightDownMs = 0; eightLongFired = false;
+                            return true;
+                        }
                         float ml2 = eightMenuLeft(), mt2 = eightMenuTop();
                         float rh2 = eightMenuRowH();
                         boolean picked = false;

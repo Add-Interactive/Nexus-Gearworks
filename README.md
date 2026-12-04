@@ -5,6 +5,15 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.51 — the menu stays open
+
+Bug from Jeff's phone: the word-pattern menu closed the
+instant he let go of the long-press — the same release that
+opened it was being read as a tap outside the panel, which
+dismisses it. The opening release is now spent: it only lets
+go. The menu waits for a fresh tap to make the choice (or
+dismiss).
+
 ## v0.50 — edit stays in the centre, button goes E-stop style
 
 Two fixes from Jeff's phone: holding the 8-ball button was
