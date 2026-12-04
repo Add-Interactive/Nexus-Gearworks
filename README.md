@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.46 — the gear ball: no more orrery
+
+Jeff cleared the centre out: sun, Earth and moon are gone.
+In their place, a ball of gears. Eighteen SOLID gears of
+different sizes ride the same trackball rig as the icons —
+spin the sphere and the whole ball tumbles with it, every
+gear also spinning on its own axle, swelling toward you,
+squashing edge-on, ghosting as it rounds the back. Under
+the ball, a deep well: three flat layers of solid gears
+sinking away smaller, dimmer and slower, with one big slow
+gear barely lit at the bottom, so the centre reads like it
+goes down a long way. A brass core gear turns at the heart
+of the ball. The calendar ring stays — its gold hand is
+driven by the real date now and points at today.
+
 ## v0.45 — settings: sound, tile colours, and a true iris dome
 
 Three of Jeff's asks in one build.

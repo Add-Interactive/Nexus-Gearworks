@@ -419,8 +419,6 @@ public class GearworksView extends View implements SensorEventListener {
     // perpendicular to the drag, so any icon can be pulled straight
     // to the front (the Ghost Lens rig). No clamps, no snap-back.
     private float[] rotM = null;
-    // v0.44: independent gimbal matrices for the two centre gears
-    private float[] gimA = null, gimB = null, prevRotM = null;
     private float spinAxX = 0, spinAxY = 1;
     private double spinVel = 0;
     private long lastSpinMs = 0;
@@ -448,37 +446,6 @@ public class GearworksView extends View implements SensorEventListener {
         rotM = matMul(axisAngle(ax, ay, 0, ang), rotM);
     }
 
-    // v0.44: NASA gimbal behaviour for the two centre gears. Each
-    // gear rides its OWN gimbal matrix. Every frame the sphere's
-    // incremental rotation is measured and fed to both: gear A
-    // follows it straight, gear B gets it about a swapped axis,
-    // counter-rotating at 3/4 speed. Separate rotations, both
-    // driven by the same motion — like the concentric gimbal
-    // rings that keep a capsule stable in a spin.
-    private void tickGimbals() {
-        if (rotM == null) return;
-        if (prevRotM == null || gimA == null || gimB == null) {
-            gimA = rotM.clone();
-            gimB = matMul(axisAngle(1, 0, 0, 0.85), rotM); // seated at its own angle
-            prevRotM = rotM.clone();
-            return;
-        }
-        float[] D = new float[9]; // D = rotM * prevRotM^T
-        for (int r = 0; r < 3; r++)
-            for (int c = 0; c < 3; c++)
-                D[r * 3 + c] = rotM[r * 3] * prevRotM[c * 3]
-                        + rotM[r * 3 + 1] * prevRotM[c * 3 + 1]
-                        + rotM[r * 3 + 2] * prevRotM[c * 3 + 2];
-        double vx = D[7] - D[5], vy = D[2] - D[6], vz = D[3] - D[1];
-        double len = Math.sqrt(vx * vx + vy * vy + vz * vz);
-        if (len > 1e-5) {
-            double th = Math.asin(Math.min(1.0, len / 2.0));
-            float ax = (float) (vx / len), ay = (float) (vy / len), az = (float) (vz / len);
-            gimA = matMul(axisAngle(ax, ay, az, th), gimA);
-            gimB = matMul(axisAngle(ay, ax, -az, -th * 0.75), gimB);
-        }
-        prevRotM = rotM.clone();
-    }
     // hub gear cluster (v0.6): indices into gears[], scene pass skips them
     private int hubGearStart = -1;
     private float hubSat1Ox, hubSat1Oy, hubSat2Ox, hubSat2Oy;
@@ -2236,88 +2203,6 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
-    /** A little Earth: ocean shading lit from the sun's direction,
-     *  continent blobs, an ice cap and a specular glint. */
-    private void drawEarthGlobe(Canvas c, float x, float y, float r, double sunDir) {
-        float lx = x + (float) Math.cos(sunDir) * r * 0.45f, ly = y + (float) Math.sin(sunDir) * r * 0.45f;
-        p.setStyle(Paint.Style.FILL);
-        Shader oc = new android.graphics.RadialGradient(lx, ly, r * 1.5f,
-            new int[]{0xFF7FC4EA, 0xFF2E6DA8, 0xFF122E52}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
-        p.setShader(oc);
-        c.drawCircle(x, y, r, p);
-        p.setShader(null);
-        c.save();
-        Path clip = new Path();
-        clip.addCircle(x, y, r * 0.98f, Path.Direction.CW);
-        c.clipPath(clip);
-        p.setColor(0xFF5E9E5F);
-        c.drawOval(x - r * 0.62f, y - r * 0.42f, x - r * 0.05f, y + r * 0.10f, p);
-        c.drawOval(x + r * 0.10f, y + r * 0.05f, x + r * 0.66f, y + r * 0.62f, p);
-        p.setColor(0xFF8FAE6B);
-        c.drawOval(x + r * 0.18f, y - r * 0.55f, x + r * 0.58f, y - r * 0.12f, p);
-        p.setColor(0xEAF4F8FF);
-        c.drawOval(x - r * 0.30f, y - r * 1.02f, x + r * 0.34f, y - r * 0.66f, p);
-        c.restore();
-        p.setColor(Color.argb(110, 0xFF, 0xFF, 0xFF));
-        c.drawCircle(lx - (float) Math.cos(sunDir) * r * 0.10f, ly - (float) Math.sin(sunDir) * r * 0.10f, r * 0.16f, p);
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(Math.max(1f, r * 0.07f));
-        pStroke.setColor(0x8C9FD8FF);
-        c.drawCircle(x, y, r * 0.99f, pStroke);
-    }
-
-    /** Ornate sun: alternating long/short spikes, gradient face,
-     *  engraved rings and a beaded detail circle. */
-    private void drawSun(Canvas c, float x, float y, float r) {
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb(42, 0xFF, 0xC4, 0x4D));
-        c.drawCircle(x, y, r * 1.55f, p);
-        // spikes
-        Path spikes = new Path();
-        for (int i = 0; i < 16; i++) {
-            double a = i * Math.PI / 8.0;
-            double tip = (i % 2 == 0) ? r * 1.62 : r * 1.34;
-            double aL = a - 0.10, aR = a + 0.10;
-            spikes.moveTo(x + (float) Math.cos(aL) * r * 0.92f, y + (float) Math.sin(aL) * r * 0.92f);
-            spikes.lineTo(x + (float) Math.cos(a) * (float) tip, y + (float) Math.sin(a) * (float) tip);
-            spikes.lineTo(x + (float) Math.cos(aR) * r * 0.92f, y + (float) Math.sin(aR) * r * 0.92f);
-            spikes.close();
-        }
-        p.setColor(0xFFF0A832);
-        c.drawPath(spikes, p);
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(Math.max(1f, r * 0.06f));
-        pStroke.setColor(0xFFB96F14);
-        c.drawPath(spikes, pStroke);
-        // face
-        Shader face = new android.graphics.RadialGradient(x - r * 0.3f, y - r * 0.3f, r * 1.25f,
-            new int[]{0xFFFFF6BC, 0xFFFFD968, 0xFFF7A92B}, new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP);
-        p.setShader(face);
-        c.drawCircle(x, y, r, p);
-        p.setShader(null);
-        pStroke.setColor(0xFFB96F14);
-        pStroke.setStrokeWidth(Math.max(1.2f, r * 0.09f));
-        c.drawCircle(x, y, r * 0.97f, pStroke);
-        pStroke.setStrokeWidth(Math.max(1f, r * 0.05f));
-        pStroke.setColor(0xCCB96F14);
-        c.drawCircle(x, y, r * 0.68f, pStroke);
-        // beaded detail ring
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFB96F14);
-        for (int i = 0; i < 12; i++) {
-            double a = i * Math.PI / 6.0;
-            c.drawCircle(x + (float) Math.cos(a) * r * 0.82f, y + (float) Math.sin(a) * r * 0.82f, r * 0.055f, p);
-        }
-        p.setColor(0xFFFFF6BC);
-        c.drawCircle(x - r * 0.25f, y - r * 0.28f, r * 0.30f, p);
-        // spherical shading: lit upper-left, warm shadow at the limb
-        Shader limb = new android.graphics.RadialGradient(x - r * 0.35f, y - r * 0.35f, r * 1.45f,
-            new int[]{0x00FFFFFF, 0x00FFFFFF, 0x59A34E00}, new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
-        p.setShader(limb);
-        c.drawCircle(x, y, r, p);
-        p.setShader(null);
-    }
-
 
     private static int darken(int col, float f) {
         return Color.rgb((int) (Color.red(col) * f), (int) (Color.green(col) * f), (int) (Color.blue(col) * f));
@@ -2774,7 +2659,6 @@ public class GearworksView extends View implements SensorEventListener {
                 applyRot(0, 1, 0.0011); // idle cruise, only when left alone
             }
         }
-        tickGimbals();
         int n = slots.size() + (editProg > 0.03f ? 1 : 0);
         float podR = u * 0.058f * (n <= 12 ? 1f : Math.max(0.66f, 12.5f / n));
         float[] sx = new float[n], sy = new float[n], sz = new float[n];
@@ -2804,7 +2688,8 @@ public class GearworksView extends View implements SensorEventListener {
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (120 * ea), 4, 9, 16));
         c.drawCircle(kxR, ky, ringR * 0.60f, p);
-        drawHubGears(c, kxL, ky, t);
+        drawGearWell(c, kxL, ky, ea, t);
+        drawGearBall(c, kxL, ky, ea, t, false);
         // real-data gauge arcs over the glass (battery cyan, RAM violet)
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeCap(Paint.Cap.ROUND);
@@ -2824,14 +2709,14 @@ public class GearworksView extends View implements SensorEventListener {
             c.drawArc(kxR - ringR * 0.530f, ky - ringR * 0.530f, kxR + ringR * 0.530f, ky + ringR * 0.530f,
                 -90f, ramPct * 3.6f, false, pStroke);
         }
-        drawHubOrrery(c, kxL, ky, ea, t);
+        drawCalendarRing(c, kxL, ky);
+        drawDateHand(c, kxL, ky, ea);
         pStroke.setStrokeCap(Paint.Cap.BUTT);
         pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
         c.drawCircle(kxR, ky, ringR * 0.60f, pStroke);
-        // v0.42: front halves of the tumbling centre gears
-        drawOrbitGear(c, hubGearStart, ORBIT_A, gimA, kxL, ky, t, true);
-        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, gimB, kxL, ky, t, true);
+        // v0.46: front half of the gear ball
+        drawGearBall(c, kxL, ky, ea, t, true);
         // front-half pods (tappable)
         for (int oi = 0; oi < n; oi++) {
             int i = order[oi];
@@ -3464,72 +3349,6 @@ public class GearworksView extends View implements SensorEventListener {
         }
     }
 
-    /** The hub's heart: a real meshing gear cluster, same engine as
-     *  the movement below — the hub reads as part of the machine. */
-    /** Jeff (v0.16): the hub orrery + calendar — sun at the centre
-     *  of the hub (75% the size of the big hub gear), Earth orbiting
-     *  it, moon orbiting Earth, all OVER the hub gears as the main
-     *  focus. Around everything, a steampunk CALENDAR RING: twelve
-     *  engraved month segments with day ticks and rivets; a slim
-     *  date hand rides Earth's angle and points at the current
-     *  date. Angles seed from the real sky (Earth from the day of
-     *  the year, moon from the lunar phase) and advance at true
-     *  relative rates, time-lapsed (Earth 1 rev / 120s = one year,
-     *  moon 1 rev / 9s). Tilted orbit plane: bodies shrink and
-     *  pass behind the sun on the far side — real perspective. */
-    private void drawHubOrrery(Canvas c, float kx, float ky, float ea, double t) {
-        if (hubGearStart < 0) return;
-        float sunR = gears.get(hubGearStart).rTip * 0.75f;
-        float rx = ringR * 0.46f, ry = rx * 0.45f;
-        Calendar cal = Calendar.getInstance();
-        double yearFrac = (cal.get(Calendar.DAY_OF_YEAR) - 1
-            + (cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0) / 24.0) / 365.25;
-        double phase = ((cal.getTimeInMillis() - 947182440000L) % 2551442976L) / 2551442976.0;
-        double thE = yearFrac * Math.PI * 2 - Math.PI / 2 + t * Math.PI * 2 / 120.0;
-        double thM0 = (yearFrac * Math.PI * 2 - Math.PI / 2) + Math.PI + phase * Math.PI * 2;
-        double thM = thM0 + t * Math.PI * 2 / 9.0;
-        int save = c.saveLayerAlpha(kx - ringR * 0.75f, ky - ringR * 0.75f,
-            kx + ringR * 0.75f, ky + ringR * 0.75f, (int) (ea * 255));
-        drawCalendarRing(c, kx, ky);
-        // orbit path
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
-        pStroke.setColor(0x4DE8EDF5);
-        c.drawOval(kx - rx, ky - ry, kx + rx, ky + ry, pStroke);
-        // earth + moon positions with perspective scale
-        float ex = kx + (float) Math.cos(thE) * rx, ey = ky + (float) Math.sin(thE) * ry;
-        float eScale = 0.80f + 0.28f * (float) (Math.sin(thE) * 0.5 + 0.5);
-        float eR = sunR * 0.36f * eScale;
-        float mrx = eR * 2.35f, mry = mrx * 0.45f;
-        float mx = ex + (float) Math.cos(thM) * mrx, my = ey + (float) Math.sin(thM) * mry;
-        float mScale = 0.80f + 0.28f * (float) (Math.sin(thM) * 0.5 + 0.5);
-        float mR = eR * 0.30f * mScale;
-        pStroke.setColor(0x38E8EDF5);
-        c.drawOval(ex - mrx, ey - mry, ex + mrx, ey + mry, pStroke);
-        // date hand: centre -> through Earth -> the calendar ring
-        double ha = Math.atan2(ey - ky, ex - kx);
-        float calR = ringR * 0.665f;
-        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0028f));
-        pStroke.setColor(0xFFE3B341);
-        c.drawLine(kx - (float) Math.cos(ha) * sunR * 0.4f, ky - (float) Math.sin(ha) * sunR * 0.4f,
-                   kx + (float) Math.cos(ha) * calR, ky + (float) Math.sin(ha) * calR, pStroke);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(0xFFE3B341);
-        c.drawCircle(kx + (float) Math.cos(ha) * calR, ky + (float) Math.sin(ha) * calR, u * 0.006f, p);
-        boolean earthFar = Math.sin(thE) < 0;
-        boolean moonFar = Math.sin(thM) < 0;
-        if (earthFar) {
-            if (moonFar) { drawMoonBall(c, mx, my, mR); drawEarthGlobe(c, ex, ey, eR, Math.atan2(ky - ey, kx - ex)); }
-            else { drawEarthGlobe(c, ex, ey, eR, Math.atan2(ky - ey, kx - ex)); drawMoonBall(c, mx, my, mR); }
-            drawSun(c, kx, ky, sunR);
-        } else {
-            drawSun(c, kx, ky, sunR);
-            if (moonFar) { drawMoonBall(c, mx, my, mR); drawEarthGlobe(c, ex, ey, eR, Math.atan2(ky - ey, kx - ex)); }
-            else { drawEarthGlobe(c, ex, ey, eR, Math.atan2(ky - ey, kx - ex)); drawMoonBall(c, mx, my, mR); }
-        }
-        c.restoreToCount(save);
-    }
-
     /** The steampunk calendar ring: dark brass annulus, twelve
      *  engraved month segments (JAN at top, running clockwise),
      *  day ticks along the inner edge, rivets on the dividers. */
@@ -3584,77 +3403,102 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
-    /** A small shaded moon sphere with a couple of craters. */
-    private void drawMoonBall(Canvas c, float x, float y, float r) {
+    // v0.46: THE GEAR BALL (Jeff) — the orrery is gone: no sun,
+    // no Earth, no moon. The hub centre is a deep well of SOLID
+    // gears in layers, and inside it a ball of eighteen solid
+    // gears of different sizes riding the same trackball rig as
+    // the icons, spinning around each other as it tumbles.
+    private void drawGearWell(Canvas c, float kx, float ky, float ea, double t) {
+        // the pit: a dark well the layers sink into
+        Shader pit = new RadialGradient(kx, ky, ringR * 0.585f,
+            new int[]{0xFF01040A, 0xFF061019, 0xFF0A1826},
+            new float[]{0f, 0.62f, 1f}, Shader.TileMode.CLAMP);
         p.setStyle(Paint.Style.FILL);
-        Shader mf = new android.graphics.RadialGradient(x - r * 0.35f, y - r * 0.35f, r * 1.5f,
-            new int[]{0xFFF7F9FF, 0xFFC6CEDF, 0xFF7E889E}, new float[]{0f, 0.6f, 1f}, Shader.TileMode.CLAMP);
-        p.setShader(mf);
-        c.drawCircle(x, y, r, p);
+        p.setShader(pit);
+        p.setAlpha((int) (235 * ea));
+        c.drawCircle(kx, ky, ringR * 0.585f, p);
         p.setShader(null);
-        p.setColor(0xFF98A2B8);
-        c.drawCircle(x - r * 0.25f, y + r * 0.10f, r * 0.20f, p);
-        c.drawCircle(x + r * 0.30f, y - r * 0.28f, r * 0.14f, p);
-        p.setColor(0xFFB9C2D9);
-        c.drawCircle(x - r * 0.30f, y + r * 0.05f, r * 0.13f, p);
+        p.setAlpha(255);
+        // three flat layers, sinking: smaller, dimmer, slower
+        float[] lr = {0.455f, 0.335f, 0.225f};
+        float[] gr = {0.088f, 0.070f, 0.054f};
+        float[] la = {0.50f, 0.34f, 0.22f};
+        int[] cnt = {6, 5, 4};
+        for (int L = 0; L < 3; L++) {
+            double base = t * (L % 2 == 0 ? 3.2 : -2.4) * (1.0 - L * 0.22) + L * 0.85;
+            for (int k = 0; k < cnt[L]; k++) {
+                double a = base * Math.PI / 180.0 + k * (Math.PI * 2 / cnt[L]);
+                float gx = kx + (float) Math.cos(a) * ringR * lr[L];
+                float gy = ky + (float) Math.sin(a) * ringR * lr[L];
+                double spin = -base * (lr[L] / gr[L]) + k * 51.0 + t * (6.0 - L * 1.6) * (L % 2 == 0 ? 1 : -1);
+                drawDomeGear(c, gx, gy, ringR * gr[L], spin, la[L] * ea, (k + L) % 3);
+            }
+        }
+        // the bottom of the well: one big slow gear, barely lit
+        drawDomeGear(c, kx, ky, ringR * 0.115f, t * 2.2, 0.16f * ea, 0);
     }
 
-    private void drawHubGears(Canvas c, float kx, float ky, double t) {
-        if (hubGearStart < 0) return;
-        float hubDriver = (float) (t * Math.PI * 2 / 38.0);
-        Gear s1 = gears.get(hubGearStart + 1);
-        s1.cx = kx + hubSat1Ox; s1.cy = ky + hubSat1Oy;
-        Gear s3 = gears.get(hubGearStart + 3);
-        s3.cx = kx + hubSat3Ox; s3.cy = ky + hubSat3Oy;
-        Gear s4 = gears.get(hubGearStart + 4);
-        s4.cx = kx + hubSat4Ox; s4.cy = ky + hubSat4Oy;
-        drawGear(c, s1, (float) Math.toDegrees(gearAngle(hubGearStart + 1, hubDriver)));
-        drawGear(c, s3, (float) Math.toDegrees(gearAngle(hubGearStart + 3, hubDriver)));
-        drawGear(c, s4, (float) Math.toDegrees(gearAngle(hubGearStart + 4, hubDriver)));
-        // v0.42: the two centre gears (brass centre + copper mate)
-        // ride the trackball rig — back halves draw here, front
-        // halves after the sun (see drawOrbitGear)
-        drawOrbitGear(c, hubGearStart, ORBIT_A, gimA, kx, ky, t, false);
-        drawOrbitGear(c, hubGearStart + 2, ORBIT_B, gimB, kx, ky, t, false);
+    private void drawGearBall(Canvas c, float kx, float ky, float ea, double t, boolean front) {
+        if (rotM == null) return;
+        final int NB = 18;
+        float[] px = new float[NB], py = new float[NB], pz = new float[NB];
+        for (int i = 0; i < NB; i++) {
+            double yy = 1.0 - (i / (double) (NB - 1)) * 2.0;
+            double rr = Math.sqrt(Math.max(0, 1 - yy * yy));
+            double th = i * 2.399963;
+            double bx = Math.cos(th) * rr, by = yy, bz = Math.sin(th) * rr;
+            double x2 = rotM[0] * bx + rotM[1] * by + rotM[2] * bz;
+            double y2 = rotM[3] * bx + rotM[4] * by + rotM[5] * bz;
+            double z2 = rotM[6] * bx + rotM[7] * by + rotM[8] * bz;
+            double s = 1.0 / (1.0 - 0.42 * z2);
+            px[i] = (float) (x2 * s); py[i] = (float) (y2 * s); pz[i] = (float) z2;
+        }
+        Integer[] order = new Integer[NB];
+        for (int i = 0; i < NB; i++) order[i] = i;
+        java.util.Arrays.sort(order, (a, b) -> Float.compare(pz[a], pz[b]));
+        for (int oi = 0; oi < NB; oi++) {
+            int i = order[oi];
+            if ((pz[i] >= 0) != front) continue;
+            double s = 1.0 / (1.0 - 0.42 * pz[i]);
+            float gx = kx + px[i] * ringR * 0.335f;
+            float gy = ky + py[i] * ringR * 0.335f;
+            float size = 0.048f + 0.0052f * ((i * 29) % 10);
+            float alpha = (float) (0.30 + 0.70 * (pz[i] + 1) / 2.0) * ea;
+            float squash = (float) Math.max(0.30, Math.abs(pz[i]));
+            float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
+            double spd = (i % 2 == 0 ? 14.0 : -11.0) * (0.07 / size);
+            c.save();
+            c.translate(gx, gy);
+            c.rotate(phi);
+            c.scale((float) s, (float) (s * squash));
+            drawDomeGear(c, 0, 0, ringR * size, t * spd + i * 47.0, alpha, i % 3);
+            c.restore();
+        }
+        if (!front) {
+            // the core gear at the heart of the ball, facing out
+            drawDomeGear(c, kx, ky, ringR * 0.105f, t * 6.0, 0.95f * ea, 0);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (200 * ea), 0x0A, 0x0F, 0x16));
+            c.drawCircle(kx, ky, ringR * 0.020f, p);
+        }
     }
 
-    // v0.42: Jeff — the two centre gears tumble in 3D around the
-    // sun, driven by the SAME trackball matrix as the icon sphere,
-    // like a NASA orientation ball inside the sphere. Each gear is
-    // anchored to a point in the ball; the matrix swings it around
-    // the sun in whatever direction the user spins the icons, the
-    // perspective swells it as it comes front, and the disc
-    // squashes edge-on as it turns side-on.
-    private static final double[] ORBIT_A = {0.52, -0.62, 0.59};
-    private static final double[] ORBIT_B = {-0.66, 0.48, -0.58};
-
-    private void drawOrbitGear(Canvas c, int idx, double[] anchor, float[] M, float kx, float ky, double t, boolean front) {
-        if (M == null) M = rotM;
-        if (M == null || hubGearStart < 0) return;
-        double ax = anchor[0], ay = anchor[1], az = anchor[2];
-        double al = Math.sqrt(ax * ax + ay * ay + az * az);
-        ax /= al; ay /= al; az /= al;
-        double x2 = M[0] * ax + M[1] * ay + M[2] * az;
-        double y2 = M[3] * ax + M[4] * ay + M[5] * az;
-        double z2 = M[6] * ax + M[7] * ay + M[8] * az;
-        if ((z2 >= 0) != front) return;
-        double s = 1.0 / (1.0 - 0.30 * z2);
-        float gx = kx + (float) (x2 * ringR * 0.24 * s);
-        float gy = ky + (float) (y2 * ringR * 0.24 * s);
-        float squash = (float) Math.max(0.30, Math.abs(z2));
-        float phi = (float) Math.toDegrees(Math.atan2(y2, x2)) + 90f;
-        Gear g = gears.get(idx);
-        float hubDriver = (float) (t * Math.PI * 2 / 38.0);
-        float ang = (float) Math.toDegrees(gearAngle(idx, hubDriver));
-        float saveCx = g.cx, saveCy = g.cy;
-        g.cx = 0; g.cy = 0;
-        c.save();
-        c.translate(gx, gy);
-        c.rotate(phi);
-        c.scale((float) s, (float) (s * squash));
-        drawGear(c, g, ang);
-        c.restore();
-        g.cx = saveCx; g.cy = saveCy;
+    /** The calendar ring's hand, driven by the real date now
+     *  that the orrery is gone: it points at today on the ring. */
+    private void drawDateHand(Canvas c, float kx, float ky, float ea) {
+        Calendar cal = Calendar.getInstance();
+        double yearFrac = (cal.get(Calendar.DAY_OF_YEAR) - 1
+            + (cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0) / 24.0) / 365.25;
+        double ha = yearFrac * Math.PI * 2 - Math.PI / 2;
+        float calR = ringR * 0.665f;
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0028f));
+        pStroke.setColor(Color.argb((int) (235 * ea), 0xE3, 0xB3, 0x41));
+        c.drawLine(kx + (float) Math.cos(ha) * ringR * 0.10f, ky + (float) Math.sin(ha) * ringR * 0.10f,
+                   kx + (float) Math.cos(ha) * calR, ky + (float) Math.sin(ha) * calR, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (235 * ea), 0xE3, 0xB3, 0x41));
+        c.drawCircle(kx + (float) Math.cos(ha) * calR, ky + (float) Math.sin(ha) * calR, u * 0.006f, p);
     }
 
     // ---------- Control Hub (v0.12) ----------
