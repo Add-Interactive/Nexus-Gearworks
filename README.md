@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.56 — four balls deep
+
+Jeff: the gear balls get two more shells — a larger one
+outside and a smaller one at the heart, so the two existing
+balls become the middle pair. Four shells, four different
+motions: the new big ball (48 gears on a wider orbit) follows
+your drag but drifts steadily about a tilted axis, so it
+never quite matches the sphere; the outer ball rides the
+sphere exactly, as before; the inner ball tumbles on the
+inverse; and the new core ball (20 small gears around a
+shrunken brass heart gear) follows the drag while screwing
+backwards in its own frame. Back halves draw far-to-near and
+front halves near-to-far, so the shells nest like a real
+armillary. 164 gears in the hub now.
+
 ## v0.55 — no two gears alike
 
 Jeff: the gears need to be more unique — too many look like

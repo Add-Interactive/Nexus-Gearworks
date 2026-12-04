@@ -3139,8 +3139,10 @@ public class GearworksView extends View implements SensorEventListener {
         p.setColor(Color.argb((int) (120 * ea), 4, 9, 16));
         c.drawCircle(kxR, ky, ringR * 0.60f, p);
         drawGearWell(c, kxL, ky, ea, t);
+        drawShell(c, 0, kxL, ky, ea, t, false);
         drawGearBall(c, kxL, ky, ea, t, false);
         drawInnerBall(c, kxL, ky, ea, t, false);
+        drawShell(c, 1, kxL, ky, ea, t, false);
         // real-data gauge arcs over the glass (battery cyan, RAM violet)
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeCap(Paint.Cap.ROUND);
@@ -3167,8 +3169,10 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
         c.drawCircle(kxR, ky, ringR * 0.60f, pStroke);
         // v0.46: front half of the gear ball
+        drawShell(c, 1, kxL, ky, ea, t, true);
         drawInnerBall(c, kxL, ky, ea, t, true);
         drawGearBall(c, kxL, ky, ea, t, true);
+        drawShell(c, 0, kxL, ky, ea, t, true);
         // v0.48: the Magic 8-Ball takes the centre when it's live
         if (eightOn) drawEightBall(c, kxL, ky, ea);
         // front-half pods (tappable)
@@ -4052,10 +4056,10 @@ public class GearworksView extends View implements SensorEventListener {
         }
         if (!front) {
             // the core gear at the heart of the ball, facing out
-            drawDomeGear(c, kx, ky, ringR * 0.105f, t * 6.0, 0.95f * ea, 0);
+            drawDomeGear(c, kx, ky, ringR * 0.062f, t * 6.0, 0.95f * ea, 0);
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (200 * ea), 0x0A, 0x0F, 0x16));
-            c.drawCircle(kx, ky, ringR * 0.020f, p);
+            c.drawCircle(kx, ky, ringR * 0.012f, p);
         }
     }
 
@@ -4173,6 +4177,140 @@ public class GearworksView extends View implements SensorEventListener {
                 drawDomeGearV(c, 0, 0, ringR * size, bang, alpha, i % 3, (i * 7 + 3) % 9);
             } else {
                 drawHollowGear(c, 0, 0, ringR * size, bang, alpha, i % 3, inStyle[i]);
+            }
+            c.restore();
+        }
+    }
+
+    // v0.56: two more shells around the pair Jeff already has —
+    // a big ball outside everything and a small core ball at
+    // the heart. Four balls deep, four different motions: the
+    // big ball follows the drag but drifts steadily about a
+    // tilted axis; the outer ball rides the sphere exactly; the
+    // inner ball tumbles on the inverse; the core ball follows
+    // the drag while screwing backwards in its own frame.
+    private static class GearShell {
+        float[] dir, radF, phase, spin;
+        int[] style;
+        int n;
+        float orbit;
+    }
+    private GearShell bigShell, coreShell;
+
+    private GearShell makeShell(int seed, int count, float orbit, float rMin, float rMax,
+                                  float h0, float h1, float h2, float spinK, float heroSolid,
+                                  int lenBase, int lenVar) {
+        GearShell sh = new GearShell();
+        java.util.Random rnd = new java.util.Random(seed);
+        sh.orbit = orbit;
+        sh.dir = new float[count * 3];
+        sh.radF = new float[count];
+        sh.phase = new float[count];
+        sh.spin = new float[count];
+        sh.style = new int[count];
+        int placed = 0, chain = 0;
+        while (placed < count) {
+            double sy = 1.0 - ((chain * 5 + 2) % 12) / 11.0 * 2.0;
+            double sr = Math.sqrt(Math.max(0, 1 - sy * sy));
+            double st = (chain * 5 + 2) * 2.399963;
+            float[] d = new float[]{(float) (Math.cos(st) * sr), (float) sy, (float) (Math.sin(st) * sr)};
+            float[] prev = null;
+            float rPrev = 0;
+            int len = lenBase + rnd.nextInt(lenVar);
+            int chainSign = (chain % 2 == 0) ? 1 : -1;
+            for (int k = 0; k < len && placed < count; k++) {
+                float r;
+                if (placed == 0) r = h0;
+                else if (placed == 1) r = h1;
+                else if (placed == 2) r = h2;
+                else r = rMin + (rMax - rMin) * (float) Math.pow(rnd.nextFloat(), 1.35);
+                if (prev != null) {
+                    float step = (rPrev + r) * 0.90f / orbit;
+                    float[] rv = normF(rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1, rnd.nextFloat() * 2 - 1);
+                    float[] axis = normF(prev[1] * rv[2] - prev[2] * rv[1],
+                                         prev[2] * rv[0] - prev[0] * rv[2],
+                                         prev[0] * rv[1] - prev[1] * rv[0]);
+                    d = rotVecF(prev, axis, step);
+                }
+                sh.dir[placed * 3] = d[0]; sh.dir[placed * 3 + 1] = d[1]; sh.dir[placed * 3 + 2] = d[2];
+                sh.radF[placed] = r;
+                sh.phase[placed] = rnd.nextFloat() * 360f;
+                sh.spin[placed] = chainSign * ((k % 2 == 0) ? 1f : -1f) * spinK * (0.07f / r);
+                sh.style[placed] = (r >= heroSolid || placed % 4 == 1) ? -1 : (placed * 7 + placed / 3) % 4;
+                prev = d; rPrev = r;
+                placed++;
+            }
+            chain++;
+        }
+        for (int pass = 0; pass < 3; pass++) {
+            for (int i = 0; i < count; i++) {
+                for (int j = i + 1; j < count; j++) {
+                    float ax = sh.dir[i * 3], ay = sh.dir[i * 3 + 1], az = sh.dir[i * 3 + 2];
+                    float bx = sh.dir[j * 3], by = sh.dir[j * 3 + 1], bz = sh.dir[j * 3 + 2];
+                    float dx = ax - bx, dy = ay - by, dz = az - bz;
+                    float chord = (float) Math.sqrt(dx * dx + dy * dy + dz * dz);
+                    float minChord = (sh.radF[i] + sh.radF[j]) * 0.84f / orbit;
+                    if (chord < minChord && chord > 1e-4f) {
+                        float push = (minChord - chord) * 0.5f / chord;
+                        float[] na = normF(ax + dx * push, ay + dy * push, az + dz * push);
+                        float[] nb = normF(bx - dx * push, by - dy * push, bz - dz * push);
+                        sh.dir[i * 3] = na[0]; sh.dir[i * 3 + 1] = na[1]; sh.dir[i * 3 + 2] = na[2];
+                        sh.dir[j * 3] = nb[0]; sh.dir[j * 3 + 1] = nb[1]; sh.dir[j * 3 + 2] = nb[2];
+                    }
+                }
+            }
+        }
+        sh.n = placed;
+        return sh;
+    }
+
+    private void drawShell(Canvas c, int frameKind, float kx, float ky, float ea, double t, boolean front) {
+        if (rotM == null) return;
+        GearShell sh;
+        float[] m;
+        if (frameKind == 0) {
+            if (bigShell == null) bigShell = makeShell(33, 48, 0.46f, 0.040f, 0.115f,
+                    0.128f, 0.118f, 0.108f, 9f, 0.100f, 7, 4);
+            sh = bigShell;
+            m = matMul(axisAngle(0.9f, 0.35f, 0.55f, t * 0.045), rotM);
+        } else {
+            if (coreShell == null) coreShell = makeShell(47, 20, 0.115f, 0.014f, 0.040f,
+                    0.042f, 0.038f, 0.034f, 16f, 0.032f, 4, 2);
+            sh = coreShell;
+            m = matMul(rotM, axisAngle(-0.4f, 0.75f, -0.5f, -t * 0.13));
+        }
+        final int NB = sh.n;
+        float[] px = new float[NB], py = new float[NB], pz = new float[NB];
+        for (int i = 0; i < NB; i++) {
+            double bx = sh.dir[i * 3], by = sh.dir[i * 3 + 1], bz = sh.dir[i * 3 + 2];
+            double x2 = m[0] * bx + m[1] * by + m[2] * bz;
+            double y2 = m[3] * bx + m[4] * by + m[5] * bz;
+            double z2 = m[6] * bx + m[7] * by + m[8] * bz;
+            double s = 1.0 / (1.0 - 0.42 * z2);
+            px[i] = (float) (x2 * s); py[i] = (float) (y2 * s); pz[i] = (float) z2;
+        }
+        Integer[] order = new Integer[NB];
+        for (int i = 0; i < NB; i++) order[i] = i;
+        java.util.Arrays.sort(order, (a, b) -> Float.compare(pz[a], pz[b]));
+        for (int oi = 0; oi < NB; oi++) {
+            int i = order[oi];
+            if ((pz[i] >= 0) != front) continue;
+            double s = 1.0 / (1.0 - 0.42 * pz[i]);
+            float gx = kx + px[i] * ringR * sh.orbit;
+            float gy = ky + py[i] * ringR * sh.orbit;
+            float size = sh.radF[i];
+            float alpha = (float) (0.16 + 0.84 * (pz[i] + 1) / 2.0) * ea * 0.95f;
+            float squash = (float) Math.max(0.30, Math.abs(pz[i]));
+            float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
+            double bang = t * sh.spin[i] + sh.phase[i];
+            c.save();
+            c.translate(gx, gy);
+            c.rotate(phi);
+            c.scale((float) s, (float) (s * squash));
+            if (sh.style[i] < 0) {
+                drawDomeGearV(c, 0, 0, ringR * size, bang, alpha, i % 3, (i * 7 + 3) % 9);
+            } else {
+                drawHollowGear(c, 0, 0, ringR * size, bang, alpha, i % 3, sh.style[i]);
             }
             c.restore();
         }
