@@ -5,6 +5,20 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.58 — SHOWTIME
+
+Jeff: a black button above the blue one, same small size,
+backlit black when live — and make it a show. The FX button
+turns on SHOWTIME: the icon pods fade away and the hub
+becomes a holographic projector. Light shafts rise off the
+glass, pulse rings breathe out of the centre, a radar sweep
+turns over the gear train, holo motes drift up, and two
+floating holo panels carry the phone's real telemetry —
+battery, RAM, Wi-Fi, the clock. Every gear ball spins on
+boosted time, dragging still tumbles all four shells, taps
+ripple shockwaves across the hub and drags trail sparks.
+Back steps out of the show before closing anything else.
+
 ## v0.57 — the big shell pulls in
 
 Jeff: shrink the outside shell 50% closer to the ball inside

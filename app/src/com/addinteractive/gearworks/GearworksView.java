@@ -118,6 +118,17 @@ public class GearworksView extends View implements SensorEventListener {
     private boolean eightOn = false, eightRolling = false;
     private float eightX = 0, eightY = 0;
     private long eightPressMs = 0, eightRevealMs = 0, lastShakeMs = 0;
+    // v0.58: SHOWTIME — the black FX button above the blue one
+    private boolean fxOn = false;
+    private float fxProg = 0f, fxX = 0, fxY = 0;
+    private long fxPressMs = 0;
+    private double fxSpinT = 0;
+    private final float[] fxTapX = new float[6], fxTapY = new float[6];
+    private final long[] fxTapMs = new long[6];
+    private int fxTapIdx = 0;
+    private final float[] spX = new float[110], spY = new float[110], spVX = new float[110], spVY = new float[110];
+    private final long[] spBorn = new long[110];
+    private int spIdx = 0;
     private int eightAnswer = -1;
     private final java.util.Random eightRnd = new java.util.Random();
     private static final String[] EIGHT_ANSWERS = {
@@ -860,8 +871,19 @@ public class GearworksView extends View implements SensorEventListener {
                 }
             }
         }
+        // v0.58: SHOWTIME eases in and out; while it runs the
+        // gear balls spin on boosted time
+        {
+            float fxTarget = fxOn ? 1f : 0f;
+            if (Math.abs(fxTarget - fxProg) > 0.001f) {
+                fxProg += (fxTarget - fxProg) * 0.07f;
+                if (Math.abs(fxTarget - fxProg) <= 0.02f) fxProg = fxTarget;
+            }
+            fxSpinT = t * (1.0 + 0.9 * fxProg);
+        }
         drawEstop(c);
         drawEightButton(c);
+        drawFxButton(c);
         p.setShader(vignette); p.setStyle(Paint.Style.FILL);
         c.drawRect(0, 0, W, H, p);
         p.setShader(null);
@@ -1110,6 +1132,192 @@ public class GearworksView extends View implements SensorEventListener {
      *  mushroom, dark until pressed; once pressed it locks the dome
      *  and stays lit until the ticker's 5-tap release. Sits in the
      *  bottom row, lined up with the date, left of it. */
+    // v0.58: the SHOWTIME button — black like the 8-ball button
+    // is blue, same small size, sitting right above it. Off:
+    // matte black. On: backlit black — the cap stays dark and
+    // the light comes from behind it, a pale halo and a lit rim.
+    private void drawFxButton(Canvas c) {
+        float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
+        fxX = W * 0.335f; fxY = H * 0.773f;
+        if (a <= 0.01f) return;
+        float ex = fxX, ey = fxY;
+        long now = SystemClock.uptimeMillis();
+        float press = now - fxPressMs < 180 ? 0.90f : 1f;
+        float R = u * 0.058f * press;
+        p.setStyle(Paint.Style.FILL);
+        if (fxOn) {
+            float pulse = 0.75f + 0.25f * (float) Math.sin(now * 0.006);
+            p.setColor(Color.argb((int) (50 * a * pulse), 0xE8, 0xE4, 0xFF));
+            c.drawCircle(ex, ey, R * 1.60f, p);
+            p.setColor(Color.argb((int) (80 * a * pulse), 0xC9, 0xC2, 0xFF));
+            c.drawCircle(ex, ey, R * 1.28f, p);
+        }
+        p.setColor(Color.argb((int) (235 * a), 0x2A, 0x2A, 0x2E));
+        c.drawCircle(ex, ey, R * 1.13f, p);
+        p.setColor(Color.argb((int) (240 * a), 0x16, 0x16, 0x1C));
+        c.drawCircle(ex, ey, R, p);
+        p.setColor(Color.argb((int) (240 * a), 0x05, 0x05, 0x07));
+        c.drawCircle(ex, ey, R * 0.86f, p);
+        float mr = R * 0.74f;
+        p.setColor(Color.argb((int) (245 * a), 0x02, 0x02, 0x03));
+        c.drawCircle(ex, ey + mr * 0.12f, mr, p);
+        p.setColor(Color.argb((int) (250 * a), fxOn ? 0x1A : 0x0A, fxOn ? 0x1A : 0x0A, fxOn ? 0x22 : 0x0E));
+        c.drawCircle(ex, ey, mr * 0.92f, p);
+        if (fxOn) {
+            // the backlight: a lit rim and a smoky bright heart
+            // under the black cap
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0035f));
+            pStroke.setColor(Color.argb((int) (230 * a), 0xE8, 0xE4, 0xFF));
+            c.drawCircle(ex, ey, mr * 0.92f, pStroke);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (120 * a), 0xD8, 0xD2, 0xFF));
+            c.drawCircle(ex, ey, mr * 0.34f, p);
+        }
+        p.setColor(Color.argb((int) ((fxOn ? 120 : 60) * a), 0xFF, 0xFF, 0xFF));
+        c.drawOval(new RectF(ex - mr * 0.52f, ey - mr * 0.64f, ex - mr * 0.04f, ey - mr * 0.28f), p);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(u * 0.019f);
+        p.setColor(Color.argb((int) (220 * a), fxOn ? 0xE8 : 0x8A, fxOn ? 0xE4 : 0x8A, 0xFF));
+        c.drawText("FX", ex, ey - R * 1.32f, p);
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+        p.setTextAlign(Paint.Align.LEFT);
+    }
+
+    // v0.58: SHOWTIME — the hub as a holographic projector.
+    // Light shafts, pulse rings, a radar sweep, rising motes,
+    // two holo panels carrying the phone's REAL telemetry, tap
+    // shockwaves and drag sparks. The pods are faded out while
+    // it runs; dragging still tumbles every gear ball.
+    private void drawSpectacle(Canvas c, double t) {
+        float kx = ringCx, ky = ringCy, R = ringR;
+        float fp = fxProg;
+        long now = SystemClock.uptimeMillis();
+        p.setStyle(Paint.Style.FILL);
+        Path cone = new Path();
+        cone.moveTo(kx - R * 0.14f, ky);
+        cone.lineTo(kx + R * 0.14f, ky);
+        cone.lineTo(kx + R * 0.85f, ky - R * 1.75f);
+        cone.lineTo(kx - R * 0.85f, ky - R * 1.75f);
+        cone.close();
+        p.setColor(Color.argb((int) (14 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawPath(cone, p);
+        Path core = new Path();
+        core.moveTo(kx - R * 0.06f, ky);
+        core.lineTo(kx + R * 0.06f, ky);
+        core.lineTo(kx + R * 0.38f, ky - R * 1.75f);
+        core.lineTo(kx - R * 0.38f, ky - R * 1.75f);
+        core.close();
+        p.setColor(Color.argb((int) (16 * fp), 0xBF, 0xF2, 0xFF));
+        c.drawPath(core, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        for (int k = 0; k < 3; k++) {
+            float ph = (float) ((t * 0.22 + k / 3.0) % 1.0);
+            pStroke.setStrokeWidth(Math.max(1.5f, u * 0.004f * (1f - ph)));
+            pStroke.setColor(Color.argb((int) (120 * fp * (1f - ph)), 0x7F, 0xE8, 0xFF));
+            c.drawCircle(kx, ky, R * (0.25f + ph * 1.35f), pStroke);
+        }
+        float sweep = (float) (t * 0.733);
+        Path wedge = new Path();
+        wedge.moveTo(kx, ky);
+        wedge.arcTo(new RectF(kx - R * 1.30f, ky - R * 1.30f, kx + R * 1.30f, ky + R * 1.30f),
+                (float) Math.toDegrees(sweep) - 106f, 16f);
+        wedge.close();
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (26 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawPath(wedge, p);
+        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.003f));
+        pStroke.setColor(Color.argb((int) (170 * fp), 0xBF, 0xF2, 0xFF));
+        c.drawLine(kx, ky, kx + (float) Math.cos(sweep) * R * 1.30f, ky + (float) Math.sin(sweep) * R * 1.30f, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 26; i++) {
+            double ang = i * 2.399963 + t * (0.10 + 0.03 * (i % 5));
+            float rad = R * (0.30f + 0.55f * ((i * 0.37f) % 1f));
+            float mx = kx + (float) Math.cos(ang) * rad;
+            float my = ky + (float) Math.sin(ang) * rad * 0.92f - (float) ((t * 14 + i * 37) % 60);
+            float tw2 = 0.5f + 0.5f * (float) Math.sin(t * 2.2 + i * 1.7);
+            p.setColor(Color.argb((int) (150 * fp * tw2), 0xBF, 0xF2, 0xFF));
+            c.drawCircle(mx, my, u * (0.004f + 0.003f * (i % 3)), p);
+        }
+        if (dragging && fp > 0.5f) {
+            for (int n = 0; n < 2; n++) {
+                int i = spIdx; spIdx = (spIdx + 1) % spX.length;
+                spX[i] = lastTouchX; spY[i] = lastTouchY;
+                double va = Math.random() * Math.PI * 2;
+                double vs = u * (0.02 + Math.random() * 0.05);
+                spVX[i] = (float) (Math.cos(va) * vs); spVY[i] = (float) (Math.sin(va) * vs) - u * 0.03f;
+                spBorn[i] = now;
+            }
+        }
+        for (int i = 0; i < spX.length; i++) {
+            if (spBorn[i] == 0) continue;
+            float age = (now - spBorn[i]) / 700f;
+            if (age >= 1f) { spBorn[i] = 0; continue; }
+            p.setColor(Color.argb((int) (200 * fp * (1f - age)), 0xD8, 0xF6, 0xFF));
+            c.drawCircle(spX[i] + spVX[i] * age * 14f, spY[i] + spVY[i] * age * 14f,
+                    u * 0.005f * (1f - age * 0.5f), p);
+        }
+        pStroke.setStyle(Paint.Style.STROKE);
+        for (int i = 0; i < fxTapMs.length; i++) {
+            if (fxTapMs[i] == 0) continue;
+            float age = (now - fxTapMs[i]) / 900f;
+            if (age >= 1f) { fxTapMs[i] = 0; continue; }
+            pStroke.setStrokeWidth(Math.max(1.5f, u * 0.005f * (1f - age)));
+            pStroke.setColor(Color.argb((int) (190 * fp * (1f - age)), 0x9F, 0xE2, 0xFF));
+            c.drawCircle(fxTapX[i], fxTapY[i], R * 0.95f * age + u * 0.01f, pStroke);
+        }
+        drawHoloPanel(c, kx - R * 0.98f, ky - R * 0.12f + (float) Math.sin(t * 0.8) * u * 0.006f, R, fp, true);
+        drawHoloPanel(c, kx + R * 0.98f, ky - R * 0.12f + (float) Math.sin(t * 0.8 + 2.1) * u * 0.006f, R, fp, false);
+    }
+
+    private void drawHoloPanel(Canvas c, float cx, float cy, float R, float fp, boolean left) {
+        float pw = R * 0.62f, ph = R * 0.46f;
+        float x0 = cx - pw / 2, y0 = cy - ph / 2;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (52 * fp), 0x0A, 0x2E, 0x3D));
+        c.drawRect(x0, y0, x0 + pw, y0 + ph, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+        pStroke.setColor(Color.argb((int) (200 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawRect(x0, y0, x0 + pw, y0 + ph, pStroke);
+        float b = u * 0.016f;
+        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0035f));
+        pStroke.setColor(Color.argb((int) (240 * fp), 0xBF, 0xF2, 0xFF));
+        float[][] cnr = {{x0, y0, 1, 1}, {x0 + pw, y0, -1, 1}, {x0, y0 + ph, 1, -1}, {x0 + pw, y0 + ph, -1, -1}};
+        for (float[] cn : cnr) {
+            c.drawLine(cn[0], cn[1], cn[0] + b * cn[2], cn[1], pStroke);
+            c.drawLine(cn[0], cn[1], cn[0], cn[1] + b * cn[3], pStroke);
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTextSize(u * 0.023f);
+        String[] lines;
+        if (left) {
+            lines = new String[]{
+                "SYS // LIVE",
+                "BAT  " + (battPct >= 0 ? battPct + "%" : "--"),
+                "RAM  " + (ramPct >= 0 ? ramPct + "%" : "--"),
+                "WIFI " + (wifiDbm != 999 ? wifiDbm + " dBm" : "--")};
+        } else {
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            lines = new String[]{
+                "CORE // SYNC",
+                "GEARS 164",
+                "SHELLS 4",
+                String.format(java.util.Locale.US, "T %02d:%02d:%02d",
+                    cal.get(java.util.Calendar.HOUR_OF_DAY),
+                    cal.get(java.util.Calendar.MINUTE),
+                    cal.get(java.util.Calendar.SECOND))};
+        }
+        p.setColor(Color.argb((int) (235 * fp), 0xBF, 0xF2, 0xFF));
+        for (int i = 0; i < lines.length; i++) {
+            c.drawText(lines[i], x0 + u * 0.014f, y0 + ph * (0.24f + i * 0.20f), p);
+        }
+        p.setTypeface(android.graphics.Typeface.DEFAULT);
+    }
+
     private void drawEstop(Canvas c) {
         float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
         estopX = W * 0.40f; estopY = H * 0.945f;
@@ -2967,7 +3175,7 @@ public class GearworksView extends View implements SensorEventListener {
         if (touchDown && !dragging && !hubOpen && !longPressFired && downTimeMs > 0
                 && eightDownMs == 0
                 && downY > H * 0.20f && downY < H * 0.78f
-                && domeProg < 0.5f && SystemClock.uptimeMillis() - downTimeMs > 550) {
+                && domeProg < 0.5f && fxProg < 0.5f && SystemClock.uptimeMillis() - downTimeMs > 550) {
             longPressFired = true;
             editMode = true;
         }
@@ -3182,6 +3390,7 @@ public class GearworksView extends View implements SensorEventListener {
             drawPod(c, i, sx[i], sy[i], sz[i], podR, e, t);
         }
         drawGhosts(c);
+        if (fxProg > 0.01f) drawSpectacle(c, t);
         drawDome(c, ea, t);
         drawMotes(c, ea, t, baseCx, baseCy);
     }
@@ -3730,6 +3939,7 @@ public class GearworksView extends View implements SensorEventListener {
         // partial alpha/size forever once the hub grew to 21+.)
         int nPods = slots.size() + 1;
         float ip = clamp(e * (1f + nPods * 0.055f) - i * 0.055f, 0f, 1f);
+        ip *= (1f - fxProg);   // v0.58: SHOWTIME fades the icons out
         if (ip <= 0.01f) { s.x = -9999; s.front = false; return; }
         float bp = 1f;
         if (s.bornMs > 0) {
@@ -4044,7 +4254,7 @@ public class GearworksView extends View implements SensorEventListener {
             c.translate(gx, gy);
             c.rotate(phi);
             c.scale((float) s, (float) (s * squash));
-            double bang = t * ballSpin[i] + ballPhase[i];
+            double bang = fxSpinT * ballSpin[i] + ballPhase[i];
             if (ballStyle[i] < 0) {
                 drawDomeGearV(c, 0, 0, ringR * size, bang, alpha, i % 3, (i * 7 + 3) % 9);
             } else {
@@ -4056,7 +4266,7 @@ public class GearworksView extends View implements SensorEventListener {
         }
         if (!front) {
             // the core gear at the heart of the ball, facing out
-            drawDomeGear(c, kx, ky, ringR * 0.062f, t * 6.0, 0.95f * ea, 0);
+            drawDomeGear(c, kx, ky, ringR * 0.062f, fxSpinT * 6.0, 0.95f * ea, 0);
             p.setStyle(Paint.Style.FILL);
             p.setColor(Color.argb((int) (200 * ea), 0x0A, 0x0F, 0x16));
             c.drawCircle(kx, ky, ringR * 0.012f, p);
@@ -4168,7 +4378,7 @@ public class GearworksView extends View implements SensorEventListener {
             float alpha = (float) (0.16 + 0.84 * (pz[i] + 1) / 2.0) * ea * 0.92f;
             float squash = (float) Math.max(0.30, Math.abs(pz[i]));
             float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
-            double bang = t * inSpin[i] + inPhase[i];
+            double bang = fxSpinT * inSpin[i] + inPhase[i];
             c.save();
             c.translate(gx, gy);
             c.rotate(phi);
@@ -4302,7 +4512,7 @@ public class GearworksView extends View implements SensorEventListener {
             float alpha = (float) (0.16 + 0.84 * (pz[i] + 1) / 2.0) * ea * 0.95f;
             float squash = (float) Math.max(0.30, Math.abs(pz[i]));
             float phi = (float) Math.toDegrees(Math.atan2(py[i], px[i])) + 90f;
-            double bang = t * sh.spin[i] + sh.phase[i];
+            double bang = fxSpinT * sh.spin[i] + sh.phase[i];
             c.save();
             c.translate(gx, gy);
             c.rotate(phi);
@@ -6338,6 +6548,7 @@ public class GearworksView extends View implements SensorEventListener {
         if (!termWins.isEmpty()) { termWins.remove(termWins.size() - 1); releaseSensorsIfUnused(); return true; }
         if (drawerL || drawerR) { drawerL = false; drawerR = false; return true; }
         if (editMode) { editMode = false; return true; }
+        if (fxOn) { fxOn = false; return true; }
         if (hubOpen) { hubOpen = false; pickMode = false; return true; }
         if (uiOpen) { uiOpen = false; return true; }
         return false;
@@ -6460,6 +6671,11 @@ public class GearworksView extends View implements SensorEventListener {
                 float dist = (float) Math.hypot(x - downX, y - downY);
                 long now = SystemClock.uptimeMillis();
                 if (dist < u * 0.03f && !dragging) {
+                    // v0.58: in SHOWTIME every tap ripples
+                    if (fxProg > 0.5f) {
+                        fxTapX[fxTapIdx] = x; fxTapY[fxTapIdx] = y; fxTapMs[fxTapIdx] = now;
+                        fxTapIdx = (fxTapIdx + 1) % fxTapMs.length;
+                    }
                     // v0.31: the seconds ticker counts taps — five in a
                     // row release the dome; these taps never reach the
                     // triple-tap hub toggle
@@ -6516,6 +6732,15 @@ public class GearworksView extends View implements SensorEventListener {
                         eightDownMs = 0; eightLongFired = false;
                         eightMenu = false;
                         if (picked && !eightOn) toggleEight();
+                        return true;
+                    }
+                    // v0.58: the FX button — SHOWTIME on or off
+                    if (uiProg > 0.5f && hubProg < 0.3f && fxX > 0
+                            && Math.hypot(x - fxX, y - fxY) < u * 0.085f) {
+                        fxOn = !fxOn;
+                        fxPressMs = now;
+                        ensureSfx();
+                        playSfx(sfxTick, 0.5f, fxOn ? 1.2f : 0.9f);
                         return true;
                     }
                     // v0.48: the 8-ball button — above and a little
