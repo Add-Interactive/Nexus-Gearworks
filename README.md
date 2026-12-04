@@ -5,6 +5,13 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.67 — the centre gear goes
+
+Jeff spotted it: a lone gear sat at the very centre of the
+hub — the old core gear the date hand used to pivot on.
+Removed. The four balls now orbit an empty centre and the
+photo well shows through.
+
 ## v0.66 — on the X, and smaller
 
 Jeff marked an X on a screenshot: the FX button moves to

@@ -4375,13 +4375,9 @@ public class GearworksView extends View implements SensorEventListener {
             }
             c.restore();
         }
-        if (!front) {
-            // the core gear at the heart of the ball, facing out
-            drawDomeGear(c, kx, ky, ringR * 0.062f, fxSpinT * 6.0, 0.95f * ea, 0);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (200 * ea), 0x0A, 0x0F, 0x16));
-            c.drawCircle(kx, ky, ringR * 0.012f, p);
-        }
+        // v0.67: Jeff — the static core gear at the heart of
+        // the ball (the one the date hand used to pivot on)
+        // is removed; the core shell orbits the empty centre
     }
 
     // v0.54: the second ball — a smaller gear ball inside the
