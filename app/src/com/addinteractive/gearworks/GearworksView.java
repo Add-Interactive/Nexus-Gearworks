@@ -1167,11 +1167,10 @@ public class GearworksView extends View implements SensorEventListener {
         float R = u * 0.058f * press;
         p.setStyle(Paint.Style.FILL);
         if (fxOn) {
-            float pulse = 0.75f + 0.25f * (float) Math.sin(now * 0.006);
-            p.setColor(Color.argb((int) (50 * a * pulse), 0xE8, 0xE4, 0xFF));
-            c.drawCircle(ex, ey, R * 1.60f, p);
-            p.setColor(Color.argb((int) (80 * a * pulse), 0xC9, 0xC2, 0xFF));
-            c.drawCircle(ex, ey, R * 1.28f, p);
+            // v0.63: Jeff — no effects on the button itself,
+            // just a steady backlight while the show runs
+            p.setColor(Color.argb((int) (44 * a), 0xE8, 0xE4, 0xFF));
+            c.drawCircle(ex, ey, R * 1.45f, p);
         }
         p.setColor(Color.argb((int) (235 * a), 0x2A, 0x2A, 0x2E));
         c.drawCircle(ex, ey, R * 1.13f, p);
@@ -1185,15 +1184,11 @@ public class GearworksView extends View implements SensorEventListener {
         p.setColor(Color.argb((int) (250 * a), fxOn ? 0x1A : 0x0A, fxOn ? 0x1A : 0x0A, fxOn ? 0x22 : 0x0E));
         c.drawCircle(ex, ey, mr * 0.92f, p);
         if (fxOn) {
-            // the backlight: a lit rim and a smoky bright heart
-            // under the black cap
+            // the backlight: one steady lit rim, nothing else
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0035f));
             pStroke.setColor(Color.argb((int) (230 * a), 0xE8, 0xE4, 0xFF));
             c.drawCircle(ex, ey, mr * 0.92f, pStroke);
-            p.setStyle(Paint.Style.FILL);
-            p.setColor(Color.argb((int) (120 * a), 0xD8, 0xD2, 0xFF));
-            c.drawCircle(ex, ey, mr * 0.34f, p);
         }
         p.setColor(Color.argb((int) ((fxOn ? 120 : 60) * a), 0xFF, 0xFF, 0xFF));
         c.drawOval(new RectF(ex - mr * 0.52f, ey - mr * 0.64f, ex - mr * 0.04f, ey - mr * 0.28f), p);
@@ -1239,18 +1234,7 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setColor(Color.argb((int) (120 * fp * (1f - ph)), 0x7F, 0xE8, 0xFF));
             c.drawCircle(kx, ky, R * (0.25f + ph * 1.35f), pStroke);
         }
-        float sweep = (float) (t * 0.733);
-        Path wedge = new Path();
-        wedge.moveTo(kx, ky);
-        wedge.arcTo(new RectF(kx - R * 1.30f, ky - R * 1.30f, kx + R * 1.30f, ky + R * 1.30f),
-                (float) Math.toDegrees(sweep) - 106f, 16f);
-        wedge.close();
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (26 * fp), 0x7F, 0xE8, 0xFF));
-        c.drawPath(wedge, p);
-        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.003f));
-        pStroke.setColor(Color.argb((int) (170 * fp), 0xBF, 0xF2, 0xFF));
-        c.drawLine(kx, ky, kx + (float) Math.cos(sweep) * R * 1.30f, ky + (float) Math.sin(sweep) * R * 1.30f, pStroke);
+        // v0.63: Jeff — the radar sweep is out of the show
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 26; i++) {
             double ang = i * 2.399963 + t * (0.10 + 0.03 * (i % 5));
@@ -3496,7 +3480,8 @@ public class GearworksView extends View implements SensorEventListener {
                 -90f, ramPct * 3.6f, false, pStroke);
         }
         drawCalendarRing(c, kxL, ky);
-        drawDateHand(c, kxL, ky, ea);
+        // v0.63: Jeff — the centre hand pointing at the day
+        // of the month is gone; the calendar ring stays
         pStroke.setStrokeCap(Paint.Cap.BUTT);
         pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0022f));
         pStroke.setColor(Color.argb((int) (130 * ea), 0x9F, 0xD8, 0xFF));
@@ -4654,24 +4639,6 @@ public class GearworksView extends View implements SensorEventListener {
             }
             c.restore();
         }
-    }
-
-    /** The calendar ring's hand, driven by the real date now
-     *  that the orrery is gone: it points at today on the ring. */
-    private void drawDateHand(Canvas c, float kx, float ky, float ea) {
-        Calendar cal = Calendar.getInstance();
-        double yearFrac = (cal.get(Calendar.DAY_OF_YEAR) - 1
-            + (cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60.0) / 24.0) / 365.25;
-        double ha = yearFrac * Math.PI * 2 - Math.PI / 2;
-        float calR = ringR * 0.665f;
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0028f));
-        pStroke.setColor(Color.argb((int) (235 * ea), 0xE3, 0xB3, 0x41));
-        c.drawLine(kx + (float) Math.cos(ha) * ringR * 0.10f, ky + (float) Math.sin(ha) * ringR * 0.10f,
-                   kx + (float) Math.cos(ha) * calR, ky + (float) Math.sin(ha) * calR, pStroke);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (235 * ea), 0xE3, 0xB3, 0x41));
-        c.drawCircle(kx + (float) Math.cos(ha) * calR, ky + (float) Math.sin(ha) * calR, u * 0.006f, p);
     }
 
     // ---------- Control Hub (v0.12) ----------

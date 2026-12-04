@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.63 — three cuts
+
+Jeff's trims: the centre hand that pointed at the day of the
+month on the calendar ring is removed (the ring itself
+stays); the radar sweep is out of the SHOWTIME spectacle —
+shafts, pulse rings, motes, sparks and the live panels
+remain; and the black FX button loses its pulsing halo and
+smoky heart — when the show is on it simply sits there
+backlit, one steady glow and a lit rim.
+
 ## v0.62 — a fresh deal every open
 
 Jeff: the gear balls should never look the same twice. Now
