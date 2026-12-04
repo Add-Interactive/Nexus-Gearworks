@@ -1138,7 +1138,7 @@ public class GearworksView extends View implements SensorEventListener {
     // the light comes from behind it, a pale halo and a lit rim.
     private void drawFxButton(Canvas c) {
         float a = clamp((uiProg - 0.5f) * 2f, 0f, 1f) * (1f - clamp(hubProg * 3f, 0f, 1f));
-        fxX = W * 0.335f; fxY = H * 0.773f;
+        fxX = W * 0.335f; fxY = H * 0.7772f;   // v0.59: Jeff — down ~10px
         if (a <= 0.01f) return;
         float ex = fxX, ey = fxY;
         long now = SystemClock.uptimeMillis();
@@ -5183,6 +5183,7 @@ public class GearworksView extends View implements SensorEventListener {
     }
     private final ArrayList<TermWin> termWins = new ArrayList<>();
     private TermWin winDrag = null;
+    private TermWin winResize = null;
     private float winDragDx = 0, winDragDy = 0;
     // FX state
     private long fxMatrixUntil = 0, fxDiscoUntil = 0;
@@ -5245,7 +5246,7 @@ public class GearworksView extends View implements SensorEventListener {
         {"", "D"},
         {"▸ battery · wifi · memory · disk · sensors — live data", "D"},
         {"▸ hack — jack in. you know you want to.", "D"},
-        {"▸ matrix · glitch · radar · fireworks · disco · orbit", "D"},
+        {"▸ matrix · glitch · radar · fireworks · disco · orbit · donut", "D"},
         {"▸ torch · bright N · vol N — work the phone from here", "D"},
         {"", "D"},
         {"type HELP for the full command index. have fun.", "C"},
@@ -5294,6 +5295,41 @@ public class GearworksView extends View implements SensorEventListener {
         termBooted = true;
         startReadme();
     }
+    // v0.59: window geometry is remembered per kind — where you
+    // leave a window, and how big you make it, is where and how
+    // it reopens. Saved as fractions of the screen.
+    private void saveWinGeom(TermWin w) {
+        try {
+            prefs().edit().putString("win_" + w.kind,
+                (w.x / W) + "," + (w.y / H) + "," + (w.w / W) + "," + (w.h / H)).apply();
+        } catch (Exception ignored) { }
+    }
+    private float[] loadWinGeom(String kind) {
+        try {
+            String s = prefs().getString("win_" + kind, null);
+            if (s == null) return null;
+            String[] parts = s.split(",");
+            if (parts.length != 4) return null;
+            return new float[]{Float.parseFloat(parts[0]) * W, Float.parseFloat(parts[1]) * H,
+                Float.parseFloat(parts[2]) * W, Float.parseFloat(parts[3]) * H};
+        } catch (Exception ex) { return null; }
+    }
+    // the first cascade spot that does not sit on a sibling
+    private float[] freeSpot(float wdt, float h) {
+        for (int k = 0; k < 8; k++) {
+            float cx = hubMainX + (hubMainW - wdt) / 2f + k * u * 0.022f;
+            float cy = H * 0.045f + u * 0.05f + k * u * 0.030f;
+            boolean clash = false;
+            for (TermWin o : termWins) {
+                if (cx < o.x + o.w - u * 0.01f && cx + wdt > o.x + u * 0.01f
+                        && cy < o.y + o.h - u * 0.01f && cy + h > o.y + u * 0.01f) { clash = true; break; }
+            }
+            if (!clash) return new float[]{cx, cy};
+        }
+        return new float[]{hubMainX + (hubMainW - wdt) / 2f + termWins.size() * u * 0.022f,
+            H * 0.045f + u * 0.05f + termWins.size() * u * 0.030f};
+    }
+
     private void spawnWin(String kind) {
         String title; float h;
         switch (kind) {
@@ -5313,13 +5349,21 @@ public class GearworksView extends View implements SensorEventListener {
             case "fxradar": title = "FX // RADAR SWEEP"; h = u * 0.600f; break;
             case "fxwave": title = "FX // SPECTRUM"; h = u * 0.520f; break;
             case "fxorbit": title = "FX // ORBITAL"; h = u * 0.580f; break;
+            case "fxdonut": title = "FX // ASCII DONUT"; h = u * 0.600f; break;
+            case "fxscope": title = "FX // OSCILLOSCOPE"; h = u * 0.520f; break;
+            case "fxeq": title = "FX // EQUALIZER"; h = u * 0.520f; break;
+            case "fxwarp": title = "FX // WARP TUNNEL"; h = u * 0.580f; break;
             default: return;
         }
         for (TermWin w : termWins) if (w.kind.equals(kind)) { termWins.remove(w); termWins.add(w); return; }
         float wdt = Math.min(hubMainW * 0.94f, u * 0.86f);
-        float cx = hubMainX + (hubMainW - wdt) / 2f + termWins.size() * u * 0.022f;
-        float cy = H * 0.045f + u * 0.05f + termWins.size() * u * 0.030f;
-        termWins.add(new TermWin(kind, title, cx, cy, wdt, h));
+        float[] saved = loadWinGeom(kind);
+        if (saved != null) {
+            termWins.add(new TermWin(kind, title, saved[0], saved[1], saved[2], saved[3]));
+        } else {
+            float[] spot = freeSpot(wdt, h);
+            termWins.add(new TermWin(kind, title, spot[0], spot[1], wdt, h));
+        }
         while (termWins.size() > 5) termWins.remove(0);
         if ("sensors".equals(kind)) ensureSensors();
         fxPulses.add(SystemClock.uptimeMillis());
@@ -5327,9 +5371,14 @@ public class GearworksView extends View implements SensorEventListener {
     private void spawnHack(String target) {
         String ti = "HACK // " + target.toUpperCase(java.util.Locale.US);
         float wdt = Math.min(hubMainW * 0.96f, u * 0.88f);
-        float cx = hubMainX + (hubMainW - wdt) / 2f + termWins.size() * u * 0.02f;
-        float cy = H * 0.045f + u * 0.04f + termWins.size() * u * 0.026f;
-        TermWin w = new TermWin("hack", ti, cx, cy, wdt, u * 0.66f);
+        float[] savedH = loadWinGeom("hack");
+        TermWin w;
+        if (savedH != null) {
+            w = new TermWin("hack", ti, savedH[0], savedH[1], savedH[2], savedH[3]);
+        } else {
+            float[] spot = freeSpot(wdt, u * 0.66f);
+            w = new TermWin("hack", ti, spot[0], spot[1], wdt, u * 0.66f);
+        }
         w.nextMs = SystemClock.uptimeMillis() + 300;
         termWins.add(w);
         while (termWins.size() > 5) termWins.remove(0);
@@ -5440,6 +5489,10 @@ public class GearworksView extends View implements SensorEventListener {
             case "radar": spawnWin("fxradar"); tprint("radar sweeping.", TC_DEF); break;
             case "wave": case "spectrum": spawnWin("fxwave"); tprint("spectrum live.", TC_DEF); break;
             case "orbit": spawnWin("fxorbit"); tprint("orbital mechanics, steampunk style.", TC_DEF); break;
+            case "donut": spawnWin("fxdonut"); tprint("the legendary donut, in ASCII. respect.", TC_DEF); break;
+            case "scope": spawnWin("fxscope"); tprint("oscilloscope live.", TC_DEF); break;
+            case "eq": spawnWin("fxeq"); tprint("equalizer bouncing.", TC_DEF); break;
+            case "warp": spawnWin("fxwarp"); tprint("warp tunnel open — mind the steampunk.", TC_DEF); break;
             case "hack": {
                 String[] tgts = {"MAINFRAME", "SATELLITE", "THE GRID", "NEURAL NET", "ORBITAL RELAY", "FIREWALL"};
                 String tgt = parts.length > 1 ? raw.substring(raw.indexOf(' ') + 1) : tgts[(int) (now % tgts.length)];
@@ -5612,12 +5665,52 @@ public class GearworksView extends View implements SensorEventListener {
             p.setColor(Color.argb((int) (235 * op * e), 0xFF, 0xC4, 0x4D));
             c.drawText("×", w.w - u * 0.032f, u * 0.038f, p);
             p.setTextAlign(Paint.Align.LEFT);
+            // v0.59: the resize grip, bottom-right corner
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0026f));
+            pStroke.setColor(Color.argb((int) (220 * op * e), 0xFF, 0xC4, 0x4D));
+            c.drawLine(w.w - u * 0.030f, w.h - u * 0.008f, w.w - u * 0.008f, w.h - u * 0.030f, pStroke);
+            c.drawLine(w.w - u * 0.019f, w.h - u * 0.008f, w.w - u * 0.008f, w.h - u * 0.019f, pStroke);
             c.save();
             c.clipRect(u * 0.018f, u * 0.056f, w.w - u * 0.018f, w.h - u * 0.014f);
             drawWinContent(c, w, e * op, t);
             c.restore();
             c.restore();
         }
+    }
+
+    // v0.59: a living bar — the fill carries diagonal stripes
+    // that flow with time, a bright leading edge, a soft frame
+    private void drawFlowBar(Canvas c, float x, float y, float w, float h, float frac, int rgb, float e, double t) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (60 * e), Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+        c.drawRect(x, y, x + w, y + h, p);
+        float fw = w * clamp(frac, 0f, 1f);
+        if (fw > 1) {
+            c.save();
+            c.clipRect(x, y, x + fw, y + h);
+            p.setColor(Color.argb((int) (200 * e), Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+            c.drawRect(x, y, x + fw, y + h, p);
+            p.setColor(Color.argb((int) (70 * e), 0xFF, 0xFF, 0xFF));
+            float sp = h * 1.6f;
+            float off = (float) ((t * u * 0.05) % sp);
+            for (float sx = x - h + off; sx < x + fw; sx += sp) {
+                android.graphics.Path st = new android.graphics.Path();
+                st.moveTo(sx, y + h);
+                st.lineTo(sx + h * 0.5f, y);
+                st.lineTo(sx + h * 0.5f + sp * 0.34f, y);
+                st.lineTo(sx + sp * 0.34f, y + h);
+                st.close();
+                c.drawPath(st, p);
+            }
+            c.restore();
+            p.setColor(Color.argb((int) (235 * e), 0xFF, 0xFF, 0xFF));
+            c.drawRect(x + fw - Math.max(1.5f, u * 0.002f), y, x + fw, y + h, p);
+        }
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
+        pStroke.setColor(Color.argb((int) (190 * e), Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+        c.drawRect(x, y, x + w, y + h, pStroke);
     }
 
     private void drawWinContent(Canvas c, TermWin w, float e, double t) {
@@ -5636,7 +5729,7 @@ public class GearworksView extends View implements SensorEventListener {
                 p.setColor(Color.argb((int) (220 * e), battCharging ? 0x7C : 0x9D, battCharging ? 0xE8 : 0xB8, battCharging ? 0x8A : 0xAC));
                 c.drawText(battCharging ? "⚡ CHARGING" : "ON BATTERY", x + bw + u * 0.02f, y + u * 0.105f, p);
                 y += u * 0.135f;
-                drawTBar(c, x, y, iw, u * 0.034f, battPct / 100f, battPct > 45 ? 0x7CE88A : battPct > 20 ? 0xFFC44D : 0xFF8A7A, e);
+                drawFlowBar(c, x, y, iw, u * 0.034f, battPct / 100f, battPct > 45 ? 0x7CE88A : battPct > 20 ? 0xFFC44D : 0xFF8A7A, e, t);
                 y += u * 0.066f;
                 y = tRow(c, x, y, iw, "VOLTAGE", battVoltMv > 0 ? battVoltMv + " mV" : "—", e);
                 y = tRow(c, x, y, iw, "TEMPERATURE", battTempC > 0 ? String.format("%.1f °C", battTempC) : "—", e);
@@ -5670,6 +5763,10 @@ public class GearworksView extends View implements SensorEventListener {
                     pStroke.setColor(Color.argb((int) (240 * e), 0x2D, 0xD4, 0xBF));
                     c.drawPath(gp, pStroke);
                 }
+                float scanX = x + iw * (float) ((t * 0.11) % 1.0);
+                pStroke.setStrokeWidth(Math.max(1f, u * 0.002f));
+                pStroke.setColor(Color.argb((int) (120 * e), 0x2D, 0xD4, 0xBF));
+                c.drawLine(scanX, y, scanX, y + gh, pStroke);
                 y += gh + u * 0.034f;
                 y = tRow(c, x, y, iw, "SIGNAL", wifiDbm <= -127 || wifiDbm >= 0 ? "—" : wifiDbm + " dBm", e);
                 y = tRow(c, x, y, iw, "LINK SPEED", wifiLink > 0 ? wifiLink + " Mbps" : "—", e);
@@ -5678,7 +5775,7 @@ public class GearworksView extends View implements SensorEventListener {
                 y = tRow(c, x, y, iw, "IP ADDRESS", wifiIp.isEmpty() ? "—" : wifiIp, e);
                 break; }
             case "memory": {
-                drawTBar(c, x, y + u * 0.006f, iw, u * 0.038f, ramPct / 100f, 0xB18CFF, e);
+                drawFlowBar(c, x, y + u * 0.006f, iw, u * 0.038f, ramPct / 100f, 0xB18CFF, e, t);
                 float yy = y + u * 0.070f;
                 yy = tRow(c, x, yy, iw, "RAM USED", ramPct + "%", e);
                 yy = tRow(c, x, yy, iw, "TOTAL", gb(memTotB), e);
@@ -5694,6 +5791,13 @@ public class GearworksView extends View implements SensorEventListener {
                     p.setColor(i < filled ? Color.argb((int) (235 * e), 0xFF, 0xC4, 0x4D)
                         : Color.argb((int) (120 * e), 0x3A, 0x28, 0x12));
                     c.drawRect(x + i * (swd + u * 0.004f), y + u * 0.006f, x + i * (swd + u * 0.004f) + swd, y + u * 0.042f, p);
+                }
+                int sweepSeg = (int) ((t * 6) % (segs + 6)) - 3;
+                if (sweepSeg >= 0 && sweepSeg < segs) {
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (200 * e), 0xFF, 0xFF, 0xFF));
+                    c.drawRect(x + sweepSeg * (swd + u * 0.004f), y + u * 0.006f,
+                        x + sweepSeg * (swd + u * 0.004f) + swd, y + u * 0.042f, p);
                 }
                 float yy = y + u * 0.076f;
                 yy = tRow(c, x, yy, iw, "DISK USED", storagePct + "%", e);
@@ -5736,6 +5840,119 @@ public class GearworksView extends View implements SensorEventListener {
                 yy = tRow(c, x, yy, iw, "CPU CORES", String.valueOf(Runtime.getRuntime().availableProcessors()), e);
                 yy = tRow(c, x, yy, iw, "SCREEN", (int) W + " × " + (int) H, e);
                 yy = tRow(c, x, yy, iw, "UPTIME", upStr, e);
+                if ((SystemClock.uptimeMillis() / 530) % 2 == 0) {
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (235 * e), 0x7C, 0xE8, 0x8A));
+                    c.drawRect(x, yy + u * 0.006f, x + u * 0.016f, yy + u * 0.026f, p);
+                }
+                break; }
+            case "fxdonut": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                int cols = 36, rows = 16;
+                float cw = fw2 / cols, chh = fh2 / rows;
+                double A = t * 0.9, B = t * 0.55;
+                double cosA = Math.cos(A), sinA = Math.sin(A), cosB = Math.cos(B), sinB = Math.sin(B);
+                float[] zb = new float[cols * rows];
+                char[] buf = new char[cols * rows];
+                java.util.Arrays.fill(buf, ' ');
+                String lum = ".,-~:;=!*#$@";
+                for (double th = 0; th < 6.283; th += 0.09) {
+                    double cosT = Math.cos(th), sinT = Math.sin(th);
+                    for (double ph = 0; ph < 6.283; ph += 0.045) {
+                        double cosP = Math.cos(ph), sinP = Math.sin(ph);
+                        double circX = 2 + cosT, circY = sinT;
+                        double px3 = circX * (cosB * cosP + sinA * sinB * sinP) - circY * cosA * sinB;
+                        double py3 = circX * (sinB * cosP - sinA * cosB * sinP) + circY * cosA * cosB;
+                        double pz3 = 5 + cosA * circX * sinP + circY * sinA;
+                        double ooz = 1 / pz3;
+                        int xp = (int) ((fw2 / 2f + (float) (ooz * px3) * fw2 * 0.30f) / cw);
+                        int yp = (int) ((fh2 / 2f + (float) (ooz * py3) * fh2 * 0.21f) / chh);
+                        double L = cosP * cosT * sinB - cosA * cosT * sinP - sinA * sinT
+                                + cosB * (cosA * sinT - cosT * sinA * sinP);
+                        if (L > 0 && xp >= 0 && xp < cols && yp >= 0 && yp < rows) {
+                            int idx = xp + cols * yp;
+                            if (ooz > zb[idx]) {
+                                zb[idx] = (float) ooz;
+                                buf[idx] = lum.charAt(Math.min(11, (int) (L * 8)));
+                            }
+                        }
+                    }
+                }
+                p.setTypeface(android.graphics.Typeface.MONOSPACE);
+                p.setTextSize(chh * 0.92f);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (235 * e), 0xFF, 0xC4, 0x4D));
+                for (int ry = 0; ry < rows; ry++) {
+                    c.drawText(new String(buf, ry * cols, cols), fx0, fy0 + (ry + 1) * chh - chh * 0.18f, p);
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxscope": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (70 * e), 0x2D, 0xD4, 0xBF));
+                for (float gx = fx0 + fw2 / 8; gx < fx0 + fw2; gx += fw2 / 8)
+                    for (float gy = fy0 + fh2 / 6; gy < fy0 + fh2; gy += fh2 / 6)
+                        c.drawCircle(gx, gy, Math.max(1f, u * 0.0016f), p);
+                int[] wcol = {0x2DD4BF, 0xFFC44D, 0xB18CFF};
+                for (int wv = 0; wv < 3; wv++) {
+                    android.graphics.Path wp = new android.graphics.Path();
+                    for (int i = 0; i <= 60; i++) {
+                        float pxp = fx0 + fw2 * i / 60f;
+                        double ph2 = i / 60.0 * (5 + wv * 2) + t * (1.4 + wv * 0.7);
+                        float pyp = fy0 + fh2 / 2f + (float) Math.sin(ph2) * fh2 * (0.16f + 0.07f * wv)
+                                * (0.7f + 0.3f * (float) Math.sin(t * 0.6 + wv * 2.0));
+                        if (i == 0) wp.moveTo(pxp, pyp); else wp.lineTo(pxp, pyp);
+                    }
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0028f));
+                    int cc = wcol[wv];
+                    pStroke.setColor(Color.argb((int) (235 * e), Color.red(cc), Color.green(cc), Color.blue(cc)));
+                    c.drawPath(wp, pStroke);
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxeq": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                int bars = 18;
+                float bw2 = fw2 / bars;
+                int[] ecol = {0x2DD4BF, 0x7CE88A, 0xFFC44D, 0xFF8A7A};
+                for (int i = 0; i < bars; i++) {
+                    float hv = 0.5f + 0.5f * (float) Math.sin(t * (1.6 + (i % 5) * 0.37) + i * 1.13);
+                    hv = 0.12f + 0.83f * hv * hv;
+                    float bx = fx0 + i * bw2 + bw2 * 0.16f;
+                    float bwd = bw2 * 0.68f;
+                    float by = fy0 + fh2 - hv * fh2;
+                    int cc = ecol[Math.min(3, (int) (hv * 4))];
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (225 * e), Color.red(cc), Color.green(cc), Color.blue(cc)));
+                    c.drawRect(bx, by, bx + bwd, fy0 + fh2, p);
+                    p.setColor(Color.argb((int) (245 * e), 0xFF, 0xFF, 0xFF));
+                    c.drawRect(bx, by, bx + bwd, by + Math.max(2f, u * 0.004f), p);
+                }
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
+                break; }
+            case "fxwarp": {
+                float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
+                float cxm = fx0 + fw2 / 2f, cym = fy0 + fh2 / 2f;
+                pStroke.setStyle(Paint.Style.STROKE);
+                for (int i = 11; i >= 0; i--) {
+                    float f = i / 11f;
+                    float rr = f * fw2 * 0.52f;
+                    float rot = (float) (t * (14 + i * 3)) * (i % 2 == 0 ? 1 : -1);
+                    int cc = i % 3 == 0 ? 0xFFC44D : i % 3 == 1 ? 0x2DD4BF : 0xB18CFF;
+                    pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0022f * (1.2f - f * 0.5f)));
+                    pStroke.setColor(Color.argb((int) ((60 + 170 * (1f - f)) * e), Color.red(cc), Color.green(cc), Color.blue(cc)));
+                    c.save();
+                    c.translate(cxm, cym);
+                    c.rotate(rot);
+                    c.drawRect(-rr, -rr * fh2 / fw2, rr, rr * fh2 / fw2, pStroke);
+                    c.restore();
+                }
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (240 * e), 0xFF, 0xF2, 0xCC));
+                c.drawCircle(cxm, cym, u * 0.006f + u * 0.002f * (float) Math.sin(t * 3), p);
+                drawScanlines(c, fx0, fy0, fw2, fh2, e);
                 break; }
             case "fxmatrix": {
                 float fx0 = u * 0.010f, fy0 = u * 0.058f, fw2 = w.w - u * 0.020f, fh2 = w.h - u * 0.070f;
@@ -6022,6 +6239,11 @@ public class GearworksView extends View implements SensorEventListener {
                     {"pulse · disco · spin", "shockwave · lights · drive"},
                     {"glitch · radar", "storm · sweep"},
                     {"wave · orbit", "spectrum · planets"},
+                    {"donut · scope", "ascii donut · oscilloscope"},
+                    {"eq · warp", "equalizer · warp tunnel"},
+                    {"WINDOWS", ""},
+                    {"drag title", "move — edges snap together"},
+                    {"drag corner", "resize — placement remembered"},
                     {"TERMINAL", ""},
                     {"time · uptime · echo", "clock · session · say it"},
                     {"about · nexus · whoami", "the credits"},
@@ -6587,7 +6809,7 @@ public class GearworksView extends View implements SensorEventListener {
                 }
                 // v0.27: terminal windows sit on top — drag by title,
                 // × closes, body brings to front and swallows the touch
-                winDrag = null;
+                winDrag = null; winResize = null;
                 boolean winHit = false;
                 if (hubOpen && !termWins.isEmpty() && drawerProgL < 0.3f && drawerProgR < 0.3f) {
                     for (int wi = termWins.size() - 1; wi >= 0; wi--) {
@@ -6595,7 +6817,10 @@ public class GearworksView extends View implements SensorEventListener {
                         if (x >= w.x && x <= w.x + w.w && y >= w.y && y <= w.y + w.h) {
                             winHit = true;
                             termWins.remove(wi); termWins.add(w);
-                            if (x > w.x + w.w - u * 0.058f && y < w.y + u * 0.054f) {
+                            if (x > w.x + w.w - u * 0.058f && y > w.y + w.h - u * 0.058f) {
+                                // v0.59: the corner zone owns resize
+                                winResize = w;
+                            } else if (x > w.x + w.w - u * 0.058f && y < w.y + u * 0.054f) {
                                 termWins.remove(w);
                                 releaseSensorsIfUnused();
                             } else if (y < w.y + u * 0.054f) {
@@ -6625,8 +6850,31 @@ public class GearworksView extends View implements SensorEventListener {
                 if (eightMenu) return true;
                 if (eightDownMs > 0 && Math.hypot(x - eightDownX, y - eightDownY) > u * 0.06f) eightDownMs = 0;
                 if (winDrag != null) {
-                    winDrag.x = clamp(x - winDragDx, -winDrag.w * 0.4f, W - winDrag.w * 0.6f);
-                    winDrag.y = clamp(y - winDragDy, 0, H - u * 0.06f);
+                    float nx = clamp(x - winDragDx, -winDrag.w * 0.4f, W - winDrag.w * 0.6f);
+                    float ny = clamp(y - winDragDy, 0, H - u * 0.06f);
+                    // v0.59: edges find each other — snap to the
+                    // screen edges and to sibling windows, so the
+                    // terminals tile instead of piling up
+                    float th = u * 0.022f;
+                    java.util.ArrayList<Float> xs = new java.util.ArrayList<>();
+                    xs.add(0f); xs.add(W - winDrag.w);
+                    xs.add(hubMainX); xs.add(hubMainX + hubMainW - winDrag.w);
+                    java.util.ArrayList<Float> ys = new java.util.ArrayList<>();
+                    ys.add(0f); ys.add(H - winDrag.h);
+                    for (TermWin o : termWins) {
+                        if (o == winDrag) continue;
+                        xs.add(o.x); xs.add(o.x + o.w - winDrag.w);
+                        xs.add(o.x - winDrag.w); xs.add(o.x + o.w);
+                        ys.add(o.y); ys.add(o.y + o.h - winDrag.h);
+                        ys.add(o.y - winDrag.h); ys.add(o.y + o.h);
+                    }
+                    for (float cxd : xs) if (Math.abs(nx - cxd) < th) { nx = cxd; break; }
+                    for (float cyd : ys) if (Math.abs(ny - cyd) < th) { ny = cyd; break; }
+                    winDrag.x = nx; winDrag.y = ny;
+                    lastTouchX = x; lastTouchY = y;
+                } else if (winResize != null) {
+                    winResize.w = clamp(x - winResize.x, u * 0.42f, W * 0.97f);
+                    winResize.h = clamp(y - winResize.y, u * 0.30f, H * 0.82f);
                     lastTouchX = x; lastTouchY = y;
                 } else if (dragSlider >= 0) {
                     float[] hit = dragSlider == 0 ? brightHit : volHit;
@@ -6665,7 +6913,8 @@ public class GearworksView extends View implements SensorEventListener {
                 return true;
             case MotionEvent.ACTION_UP:
                 touchDown = false;
-                if (winDrag != null) { winDrag = null; dragging = false; return true; }
+                if (winResize != null) { saveWinGeom(winResize); winResize = null; dragging = false; return true; }
+                if (winDrag != null) { saveWinGeom(winDrag); winDrag = null; dragging = false; return true; }
                 if (dragSlider >= 0) { dragSlider = -1; dragging = false; return true; }
                 if (longPressFired) { longPressFired = false; dragging = false; return true; }
                 float dist = (float) Math.hypot(x - downX, y - downY);

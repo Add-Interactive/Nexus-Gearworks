@@ -5,6 +5,22 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.59 — windows that remember, snap and grow
+
+Jeff's terminal upgrade, plus his nudge: the black FX button
+sits ~10px lower. The data windows are alive now — battery
+and memory bars flow with moving stripes and a bright leading
+edge, the Wi-Fi graph gets a scanning line, the disk vault
+sweeps a highlight across its segments, sysinfo blinks a
+cursor. Every window is resizable by its gold corner grip,
+windows remember their place and size per kind and reopen
+exactly where you left them, new windows hunt for a free spot
+instead of piling onto siblings, and dragging a window near
+another's edge snaps them together so terminals tile. Four
+new effects to pull up: DONUT (the legendary spinning ASCII
+donut), SCOPE (a three-trace oscilloscope), EQ (a bouncing
+equalizer) and WARP (a rotating steampunk tunnel).
+
 ## v0.58 — SHOWTIME
 
 Jeff: a black button above the blue one, same small size,
