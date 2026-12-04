@@ -1317,10 +1317,20 @@ public class GearworksView extends View implements SensorEventListener {
      *  lightening holes, hub bolts and a jewel, in brass, steel or
      *  copper. Everything rotates as one piece. */
     private void drawDomeGear(Canvas c, float cx, float cy, float r, double angDeg, float alpha, int mat) {
+        drawDomeGearV(c, cx, cy, r, angDeg, alpha, mat, 0);
+    }
+
+    // v0.55: variant solid gears — tooth pitch, hole pattern and
+    // hub treatment all roll off one variant number, so no two
+    // ball gears need to match. Variant 0 is the classic gear
+    // the dome and the well have always used.
+    private void drawDomeGearV(Canvas c, float cx, float cy, float r, double angDeg, float alpha, int mat, int variant) {
         int body = mat == 0 ? 0xC79A55 : mat == 1 ? 0x9FB4C8 : 0xC47E4A;
         int edge = mat == 0 ? 0x6E5A30 : mat == 1 ? 0x46545F : 0x7A4520;
         int lite = mat == 0 ? 0xF0C08A : mat == 1 ? 0xD9E6F2 : 0xF0A868;
         int teeth = Math.max(8, (int) (r / (u * 0.016f)));
+        if (variant % 3 == 1) teeth = Math.max(10, teeth * 3 / 2);
+        else if (variant % 3 == 2) teeth = Math.max(6, teeth * 3 / 4);
         c.save();
         c.translate(cx, cy);
         c.rotate((float) angDeg);
@@ -1348,20 +1358,50 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawCircle(0, 0, r * 0.66f, pStroke);
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (235 * alpha), 0x0C, 0x0E, 0x10));
-        int holes = r > u * 0.05f ? 5 : 4;
-        for (int k = 0; k < holes; k++) {
-            double a = Math.toRadians(k * 360.0 / holes + 18);
-            c.drawCircle((float) Math.cos(a) * r * 0.47f, (float) Math.sin(a) * r * 0.47f, r * 0.155f, p);
+        int hmode = (variant / 3) % 3;
+        if (hmode == 1) {
+            for (int k = 0; k < 3; k++) {
+                double a = Math.toRadians(k * 120.0 + 18);
+                c.drawCircle((float) Math.cos(a) * r * 0.46f, (float) Math.sin(a) * r * 0.46f, r * 0.21f, p);
+            }
+        } else if (hmode == 2) {
+            for (int k = 0; k < 6; k++) {
+                double a = Math.toRadians(k * 60.0 + 18);
+                c.drawCircle((float) Math.cos(a) * r * 0.48f, (float) Math.sin(a) * r * 0.48f, r * 0.105f, p);
+            }
+        } else {
+            int holes = r > u * 0.05f ? 5 : 4;
+            for (int k = 0; k < holes; k++) {
+                double a = Math.toRadians(k * 360.0 / holes + 18);
+                c.drawCircle((float) Math.cos(a) * r * 0.47f, (float) Math.sin(a) * r * 0.47f, r * 0.155f, p);
+            }
         }
-        p.setColor(Color.argb((int) (245 * alpha), Color.red(lite), Color.green(lite), Color.blue(lite)));
-        c.drawCircle(0, 0, r * 0.30f, p);
-        p.setColor(Color.argb((int) (240 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
-        for (int k = 0; k < 3; k++) {
-            double a = Math.toRadians(k * 120 + 30);
-            c.drawCircle((float) Math.cos(a) * r * 0.20f, (float) Math.sin(a) * r * 0.20f, Math.max(1.2f, r * 0.045f), p);
+        int hubmode = variant % 3;
+        if (hubmode == 1) {
+            // dark hub, pale heart, no jewel
+            p.setColor(Color.argb((int) (245 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
+            c.drawCircle(0, 0, r * 0.30f, p);
+            p.setColor(Color.argb((int) (245 * alpha), Color.red(lite), Color.green(lite), Color.blue(lite)));
+            c.drawCircle(0, 0, r * 0.12f, p);
+        } else if (hubmode == 2) {
+            // an open bore with a lit rim
+            p.setColor(Color.argb((int) (235 * alpha), 0x0C, 0x0E, 0x10));
+            c.drawCircle(0, 0, r * 0.34f, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+            pStroke.setColor(Color.argb((int) (230 * alpha), Color.red(lite), Color.green(lite), Color.blue(lite)));
+            c.drawCircle(0, 0, r * 0.34f, pStroke);
+        } else {
+            p.setColor(Color.argb((int) (245 * alpha), Color.red(lite), Color.green(lite), Color.blue(lite)));
+            c.drawCircle(0, 0, r * 0.30f, p);
+            p.setColor(Color.argb((int) (240 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
+            for (int k = 0; k < 3; k++) {
+                double a = Math.toRadians(k * 120 + 30);
+                c.drawCircle((float) Math.cos(a) * r * 0.20f, (float) Math.sin(a) * r * 0.20f, Math.max(1.2f, r * 0.045f), p);
+            }
+            p.setColor(Color.argb((int) (250 * alpha), 0xB0, 0x1E, 0x28));
+            c.drawCircle(0, 0, r * 0.11f, p);
         }
-        p.setColor(Color.argb((int) (250 * alpha), 0xB0, 0x1E, 0x28));
-        c.drawCircle(0, 0, r * 0.11f, p);
         c.restore();
     }
 
@@ -1422,6 +1462,7 @@ public class GearworksView extends View implements SensorEventListener {
         int edge = mat == 0 ? 0x6E5A30 : mat == 1 ? 0x46545F : 0x7A4520;
         int lite = mat == 0 ? 0xF0C08A : mat == 1 ? 0xD9E6F2 : 0xF0A868;
         int teeth = Math.max(9, (int) (r / (u * 0.0085f)));
+        if (style == 2) teeth = teeth * 3 / 2 + 2;
         c.save();
         c.translate(cx, cy);
         c.rotate((float) angDeg);
@@ -1439,6 +1480,65 @@ public class GearworksView extends View implements SensorEventListener {
             tooth.close();
             c.drawPath(tooth, p);
             c.restore();
+        }
+        if (style == 2) {
+            // v0.55: the fine ring — a thinner band, more teeth,
+            // six pinholes, nothing in the middle at all
+            Path band2 = new Path();
+            band2.addCircle(0, 0, r * 0.88f, Path.Direction.CW);
+            band2.addCircle(0, 0, r * 0.70f, Path.Direction.CCW);
+            band2.setFillType(Path.FillType.EVEN_ODD);
+            p.setColor(Color.argb((int) (245 * alpha), Color.red(body), Color.green(body), Color.blue(body)));
+            c.drawPath(band2, p);
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+            pStroke.setColor(Color.argb((int) (220 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
+            c.drawCircle(0, 0, r * 0.88f, pStroke);
+            c.drawCircle(0, 0, r * 0.70f, pStroke);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (235 * alpha), 0x0A, 0x0C, 0x0E));
+            for (int k = 0; k < 6; k++) {
+                double a = Math.toRadians(k * 60.0 + 15);
+                c.drawCircle((float) Math.cos(a) * r * 0.79f, (float) Math.sin(a) * r * 0.79f, r * 0.058f, p);
+            }
+            c.restore();
+            return;
+        }
+        if (style == 3) {
+            // v0.55: the twin ring — two slim bands on five
+            // spokes, a small hub floating in the middle
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (245 * alpha), Color.red(body), Color.green(body), Color.blue(body)));
+            Path bandO = new Path();
+            bandO.addCircle(0, 0, r * 0.86f, Path.Direction.CW);
+            bandO.addCircle(0, 0, r * 0.74f, Path.Direction.CCW);
+            bandO.setFillType(Path.FillType.EVEN_ODD);
+            c.drawPath(bandO, p);
+            Path bandI = new Path();
+            bandI.addCircle(0, 0, r * 0.52f, Path.Direction.CW);
+            bandI.addCircle(0, 0, r * 0.40f, Path.Direction.CCW);
+            bandI.setFillType(Path.FillType.EVEN_ODD);
+            c.drawPath(bandI, p);
+            for (int k = 0; k < 5; k++) {
+                c.save();
+                c.rotate(k * 72f + 8f);
+                c.drawRect(-r * 0.045f, -r * 0.74f, r * 0.045f, -r * 0.52f, p);
+                c.restore();
+            }
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+            pStroke.setColor(Color.argb((int) (220 * alpha), Color.red(edge), Color.green(edge), Color.blue(edge)));
+            c.drawCircle(0, 0, r * 0.86f, pStroke);
+            c.drawCircle(0, 0, r * 0.74f, pStroke);
+            c.drawCircle(0, 0, r * 0.52f, pStroke);
+            c.drawCircle(0, 0, r * 0.40f, pStroke);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(Color.argb((int) (245 * alpha), Color.red(lite), Color.green(lite), Color.blue(lite)));
+            c.drawCircle(0, 0, r * 0.15f, p);
+            p.setColor(Color.argb((int) (250 * alpha), 0xB0, 0x1E, 0x28));
+            c.drawCircle(0, 0, r * 0.065f, p);
+            c.restore();
+            return;
         }
         Path band = new Path();
         band.addCircle(0, 0, r * 0.86f, Path.Direction.CW);
@@ -3844,7 +3944,7 @@ public class GearworksView extends View implements SensorEventListener {
 
     private void initBallGears() {
         java.util.Random rnd = new java.util.Random(7);
-        final int N = 56;
+        final int N = 64;
         final float orbit = 0.335f;
         ballDir = new float[N * 3];
         ballRadF = new float[N];
@@ -3859,7 +3959,7 @@ public class GearworksView extends View implements SensorEventListener {
             float[] d = new float[]{(float) (Math.cos(st) * sr), (float) sy, (float) (Math.sin(st) * sr)};
             float[] prev = null;
             float rPrev = 0;
-            int len = 6 + rnd.nextInt(4);
+            int len = 7 + rnd.nextInt(4);
             int chainSign = (chain % 2 == 0) ? 1 : -1;
             for (int k = 0; k < len && placed < N; k++) {
                 float r;
@@ -3881,7 +3981,7 @@ public class GearworksView extends View implements SensorEventListener {
                 ballSpin[placed] = chainSign * ((k % 2 == 0) ? 1f : -1f) * 14f * (0.07f / r);
                 // v0.53: mid-size gears in the mix are thin
                 // hollow gears — solid pinions and heroes stay
-                ballStyle[placed] = (r >= 0.042f && r <= 0.098f && placed % 3 == 2) ? (placed / 3) % 2 : -1;
+                ballStyle[placed] = (r >= 0.075f || placed % 4 == 1) ? -1 : (placed * 7 + placed / 3) % 4;
                 prev = d; rPrev = r;
                 placed++;
             }
@@ -3942,7 +4042,7 @@ public class GearworksView extends View implements SensorEventListener {
             c.scale((float) s, (float) (s * squash));
             double bang = t * ballSpin[i] + ballPhase[i];
             if (ballStyle[i] < 0) {
-                drawDomeGear(c, 0, 0, ringR * size, bang, alpha, i % 3);
+                drawDomeGearV(c, 0, 0, ringR * size, bang, alpha, i % 3, (i * 7 + 3) % 9);
             } else {
                 // v0.53: thin hollow gears in the mix — the open
                 // bore keeps the ball see-through at this density
@@ -3969,7 +4069,7 @@ public class GearworksView extends View implements SensorEventListener {
 
     private void initInnerBallGears() {
         java.util.Random rnd = new java.util.Random(21);
-        final int N = 26;
+        final int N = 32;
         final float orbit = 0.20f;
         inDir = new float[N * 3];
         inRadF = new float[N];
@@ -3984,7 +4084,7 @@ public class GearworksView extends View implements SensorEventListener {
             float[] d = new float[]{(float) (Math.cos(st) * sr), (float) sy, (float) (Math.sin(st) * sr)};
             float[] prev = null;
             float rPrev = 0;
-            int len = 5 + rnd.nextInt(3);
+            int len = 6 + rnd.nextInt(3);
             int chainSign = (chain % 2 == 0) ? -1 : 1;
             for (int k = 0; k < len && placed < N; k++) {
                 float r;
@@ -4004,7 +4104,7 @@ public class GearworksView extends View implements SensorEventListener {
                 inRadF[placed] = r;
                 inPhase[placed] = rnd.nextFloat() * 360f;
                 inSpin[placed] = chainSign * ((k % 2 == 0) ? 1f : -1f) * 11f * (0.07f / r);
-                inStyle[placed] = (r >= 0.026f && r <= 0.056f && placed % 3 == 2) ? (placed / 3) % 2 : -1;
+                inStyle[placed] = (r >= 0.044f || placed % 4 == 1) ? -1 : (placed * 7 + placed / 3) % 4;
                 prev = d; rPrev = r;
                 placed++;
             }
@@ -4070,7 +4170,7 @@ public class GearworksView extends View implements SensorEventListener {
             c.rotate(phi);
             c.scale((float) s, (float) (s * squash));
             if (inStyle[i] < 0) {
-                drawDomeGear(c, 0, 0, ringR * size, bang, alpha, i % 3);
+                drawDomeGearV(c, 0, 0, ringR * size, bang, alpha, i % 3, (i * 7 + 3) % 9);
             } else {
                 drawHollowGear(c, 0, 0, ringR * size, bang, alpha, i % 3, inStyle[i]);
             }

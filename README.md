@@ -5,6 +5,22 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.55 — no two gears alike
+
+Jeff: the gears need to be more unique — too many look like
+the one next to it. Fair: every solid ball gear had the same
+8 teeth and the same face. Now the solid gear renderer takes
+a variant: tooth pitch (chunky, classic or fine), hole
+pattern (classic ring, three big bores or six small ones) and
+hub treatment (jeweled hub, dark hub or an open bore with a
+lit rim) all roll off the gear's own number, and the balls
+assign different variants to neighbours. The hollow family
+grows from two styles to four — the pierced band, the spoked
+ring, a new fine-toothed thin ring with pinholes, and a twin
+ring on five spokes — and hollow gears are now the majority
+in both balls. Counts rise too: 64 gears outside, 32 inside.
+The dome and the well keep the classic variant 0, untouched.
+
 ## v0.54 — a second ball inside the first
 
 Jeff: a second sphere of gears inside the gear ball,
