@@ -5,6 +5,21 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.41 — slower dome, realer sound
+
+Jeff: v0.40's sounds were annoying-ish, and the dome should
+travel slower — two more seconds each way. The animation now
+takes four seconds in and four seconds out. The whole sound
+bank was re-synthesized for realism: the bright sine pings are
+gone — everything is built from filtered noise and low body
+tones instead. Dull metal clacks (irregular in time, pitch and
+weight) replace the metronome ratchet, the lock is three low
+clamp clacks over a deep bolt thump with a low metallic ring,
+the steam is pure shaped noise with a slow attack and no
+whistle, and the ticker tick is a soft mechanical tap. Travel
+sounds were re-timed to the four-second travel, seats landing
+in the last second as the plates come home.
+
 ## v0.40 — the dome gets a voice
 
 Jeff asked for sound: mechanical travel, click-locks, and a

@@ -160,54 +160,84 @@ public class GearworksView extends View implements SensorEventListener {
         noise(b, atSec, 0.03f, amp * 0.35f, 0.35f, 0.35f, 2.0f);
     }
 
+    /** v0.41: a dull metal clack — filtered noise over two
+     *  inharmonic body tones. Real machinery is low and irregular;
+     *  v0.40's bright sine pings read as toy-like (Jeff). */
+    private void clack(float[] b, float atSec, float bodyFreq, float amp) {
+        noise(b, atSec, 0.03f, amp * 0.7f, 0.5f, 0.5f, 2.2f);
+        tone(b, atSec, 0.09f, bodyFreq, bodyFreq * 0.9f, amp * 0.4f, 3.4f);
+        tone(b, atSec, 0.05f, bodyFreq * 2.13f, bodyFreq * 1.9f, amp * 0.18f, 4.0f);
+    }
+
     private void ensureSfx() {
         if (sfxBuilt) return;
         sfxBuilt = true;
-        float[] f = fbuf(0.06f);
-        clickSfx(f, 0f, 2100f, 0.5f);
+        // the ticker tick: a dull mechanical tap, no ping
+        float[] f = fbuf(0.05f);
+        noise(f, 0f, 0.016f, 0.30f, 0.4f, 0.4f, 2.4f);
+        tone(f, 0f, 0.045f, 640f, 560f, 0.15f, 3.5f);
         sfxTick = finishPcm(f);
-        f = fbuf(0.32f);
-        thump(f, 0f, 82f, 0.95f);
-        tone(f, 0.05f, 0.12f, 320f, 210f, 0.18f, 2.5f);
+        // the E-stop thunk: deep and rubbery, no spring blip
+        f = fbuf(0.35f);
+        thump(f, 0f, 78f, 0.9f);
+        noise(f, 0f, 0.06f, 0.22f, 0.3f, 0.3f, 2.0f);
+        clack(f, 0.03f, 300f, 0.18f);
         sfxThunk = finishPcm(f);
-        // closing travel: motor hum + ratchet + six plates seating
-        f = fbuf(1.98f);
-        tone(f, 0f, 1.98f, 52f, 52f, 0.16f, 0.05f);
-        tone(f, 0f, 1.98f, 104f, 104f, 0.07f, 0.05f);
-        noise(f, 0.05f, 1.85f, 0.05f, 0.16f, 0.16f, 0.05f);
-        for (int i = 0; i < 22; i++) clickSfx(f, 0.06f + i * 0.082f, i % 2 == 0 ? 1250f : 980f, 0.16f);
-        float[] seats = {1.44f, 1.56f, 1.67f, 1.78f, 1.87f, 1.94f};
-        for (float st : seats) thump(f, st, 130f, 0.30f);
-        for (int i = 0; i < 700 && i < f.length; i++) { f[f.length - 1 - i] *= i / 700f; f[i] *= Math.min(1f, i / 300f); }
+        // closing travel (4s): low motor hum, gear-mesh wash,
+        // irregular ratchet clacks, six plates seating near the end
+        f = fbuf(3.98f);
+        tone(f, 0f, 3.98f, 46f, 46f, 0.13f, 0.03f);
+        tone(f, 0f, 3.98f, 92f, 92f, 0.05f, 0.03f);
+        noise(f, 0.05f, 3.85f, 0.055f, 0.10f, 0.10f, 0.02f);
+        for (int i = 0; i < 13; i++) {
+            float ct = 0.25f + i * 0.215f + (sfxRnd.nextFloat() - 0.5f) * 0.09f;
+            clack(f, ct, 470f + sfxRnd.nextFloat() * 130f, 0.10f + sfxRnd.nextFloat() * 0.06f);
+        }
+        float[] seats = {2.92f, 3.09f, 3.26f, 3.44f, 3.61f, 3.78f};
+        for (float st : seats) { thump(f, st, 95f, 0.30f); clack(f, st + 0.05f, 380f, 0.10f); }
+        for (int i = 0; i < 900 && i < f.length; i++) { f[f.length - 1 - i] *= i / 900f; f[i] *= Math.min(1f, i / 500f); }
         sfxTravelClose = finishPcm(f);
-        // opening travel: unseat thuds first, then the ratchet runs back
-        f = fbuf(1.98f);
-        tone(f, 0f, 1.98f, 62f, 62f, 0.15f, 0.05f);
-        tone(f, 0f, 1.98f, 124f, 124f, 0.06f, 0.05f);
-        noise(f, 0.05f, 1.85f, 0.05f, 0.18f, 0.18f, 0.05f);
-        thump(f, 0.02f, 120f, 0.25f);
-        thump(f, 0.16f, 120f, 0.22f);
-        for (int i = 0; i < 22; i++) clickSfx(f, 0.10f + i * 0.082f, i % 2 == 0 ? 1350f : 1050f, 0.15f);
-        for (int i = 0; i < 700 && i < f.length; i++) { f[f.length - 1 - i] *= i / 700f; f[i] *= Math.min(1f, i / 300f); }
+        // opening travel (4s): unseat clacks first, ratchet runs back,
+        // plates park with soft thuds at the end
+        f = fbuf(3.98f);
+        tone(f, 0f, 3.98f, 54f, 54f, 0.12f, 0.03f);
+        tone(f, 0f, 3.98f, 108f, 108f, 0.045f, 0.03f);
+        noise(f, 0.05f, 3.85f, 0.05f, 0.11f, 0.11f, 0.02f);
+        clack(f, 0.05f, 430f, 0.20f);
+        clack(f, 0.22f, 460f, 0.18f);
+        clack(f, 0.39f, 410f, 0.16f);
+        for (int i = 0; i < 13; i++) {
+            float ct = 0.55f + i * 0.215f + (sfxRnd.nextFloat() - 0.5f) * 0.09f;
+            clack(f, ct, 480f + sfxRnd.nextFloat() * 130f, 0.09f + sfxRnd.nextFloat() * 0.06f);
+        }
+        thump(f, 3.30f, 100f, 0.16f);
+        thump(f, 3.55f, 100f, 0.16f);
+        thump(f, 3.80f, 100f, 0.18f);
+        for (int i = 0; i < 900 && i < f.length; i++) { f[f.length - 1 - i] *= i / 900f; f[i] *= Math.min(1f, i / 500f); }
         sfxTravelOpen = finishPcm(f);
-        // the lock: three clamps snap in, then the heavy bolt drops
-        f = fbuf(0.65f);
-        clickSfx(f, 0f, 1750f, 0.55f);
-        clickSfx(f, 0.11f, 1450f, 0.55f);
-        clickSfx(f, 0.22f, 1150f, 0.6f);
-        thump(f, 0.10f, 66f, 1.0f);
-        tone(f, 0.24f, 0.3f, 2350f, 1900f, 0.10f, 3.0f);
+        // the lock: three dull clamp clacks, then the heavy bolt —
+        // deep thump with a low metallic ring, nothing bright
+        f = fbuf(0.7f);
+        clack(f, 0f, 420f, 0.5f);
+        clack(f, 0.13f, 390f, 0.5f);
+        clack(f, 0.26f, 350f, 0.55f);
+        thump(f, 0.16f, 58f, 1.0f);
+        tone(f, 0.16f, 0.35f, 205f, 195f, 0.11f, 3.4f);
+        tone(f, 0.16f, 0.28f, 331f, 315f, 0.06f, 3.6f);
+        tone(f, 0.16f, 0.2f, 517f, 495f, 0.04f, 3.8f);
         sfxLock = finishPcm(f);
-        // the release: clamps pop off one after another
-        f = fbuf(0.5f);
-        clickSfx(f, 0f, 950f, 0.6f);
-        clickSfx(f, 0.13f, 1350f, 0.6f);
-        thump(f, 0.20f, 150f, 0.4f);
+        // the release: two clacks pop, a spring settles
+        f = fbuf(0.55f);
+        clack(f, 0f, 500f, 0.5f);
+        clack(f, 0.14f, 560f, 0.5f);
+        thump(f, 0.24f, 140f, 0.32f);
+        tone(f, 0.24f, 0.2f, 180f, 90f, 0.09f, 3.0f);
         sfxUnlock = finishPcm(f);
-        // steam: pressure bleeding off as the locks let go
-        f = fbuf(1.35f);
-        noise(f, 0.12f, 1.15f, 0.85f, 0.55f, 0.07f, 1.6f);
-        tone(f, 0.14f, 0.28f, 2900f, 2100f, 0.05f, 2.8f);
+        // steam: shaped noise only — a slow attack, the brightness
+        // bleeding off as the pressure drops. No whistle.
+        f = fbuf(1.5f);
+        noise(f, 0f, 1.45f, 0.62f, 0.32f, 0.05f, 1.3f);
+        for (int i = 0; i < 3300 && i < f.length; i++) f[i] *= i / 3300f;
         sfxSteam = finishPcm(f);
     }
 
@@ -600,11 +630,12 @@ public class GearworksView extends View implements SensorEventListener {
             domeProg = domeClosed ? 1f : 0f;
             domeFrom = domeProg;
         }
-        // Jeff v0.32: a full two seconds, like a silo door — slow
-        // breakaway, fast travel, hard seat at the end
+        // Jeff v0.32: like a silo door — slow breakaway, fast travel,
+        // hard seat at the end. v0.41: Jeff asked for it slower still
+        // — four seconds each way
         float dTarget = domeClosed ? 1f : 0f;
         if (domeProg != dTarget) {
-            float k = clamp((SystemClock.uptimeMillis() - domeAnimStartMs) / 2000f, 0f, 1f);
+            float k = clamp((SystemClock.uptimeMillis() - domeAnimStartMs) / 4000f, 0f, 1f);
             domeAnimK = k;
             float ek = k < 0.5f ? 4f * k * k * k : 1f - (float) Math.pow(-2f * k + 2f, 3) / 2f;
             domeProg = domeFrom + (dTarget - domeFrom) * ek;
@@ -5609,14 +5640,14 @@ public class GearworksView extends View implements SensorEventListener {
                                 prefs().edit().putBoolean("dome_closed", false).apply();
                                 // v0.40: locks pop, steam vents, plates run back
                                 playSfx(sfxUnlock, 0.85f, 1f);
-                                playSfx(sfxSteam, 0.8f, 1f);
-                                playSfx(sfxTravelOpen, 0.6f, 1f);
+                                playSfx(sfxSteam, 0.7f, 1f);
+                                playSfx(sfxTravelOpen, 0.55f, 1f);
                             } else {
                                 playSfx(sfxTick, 0.5f, 1.3f);
                             }
                         } else {
                             // each counted tap ticks a little higher
-                            playSfx(sfxTick, 0.5f, 1f + tickTaps * 0.07f);
+                            playSfx(sfxTick, 0.45f, 1f + tickTaps * 0.04f);
                         }
                         return true;
                     }
@@ -5632,7 +5663,7 @@ public class GearworksView extends View implements SensorEventListener {
                             // v0.40: the button thunks, the machine starts moving
                             ensureSfx();
                             playSfx(sfxThunk, 0.9f, 1f);
-                            playSfx(sfxTravelClose, 0.6f, 1f);
+                            playSfx(sfxTravelClose, 0.55f, 1f);
                         }
                         return true;
                     }
