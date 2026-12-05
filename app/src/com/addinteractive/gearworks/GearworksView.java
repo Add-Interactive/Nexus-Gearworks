@@ -137,6 +137,18 @@ public class GearworksView extends View implements SensorEventListener {
     private int tierO = 2, tierI = 2, tierB = 2, tierC = 2;
     private int hudFocus = 0;
     private boolean cruiseOn = true, hudDim = false;
+    private static final int[][] SW_RINGS = {{0, 1, 7, 9}, {2, 5, 6, 11}, {3, 4, 8, 10, 12}};
+    private static final float[] SW_RING_R = {0.425f, 0.345f, 0.265f};
+    private static final int[] SW_RING_ACC = {0x2DD4BF, 0xB18CFF, 0xFFC44D};
+    private static final float[] SW_RING_VEL = {2.0f, -2.8f, 3.6f};
+    private static final String[] SW_RING_NAME = {"CONNECT", "DEVICE", "SYSTEM"};
+    private static final String[] SW_SHORT = {"WIFI", "BT", "TORCH", "AIR", "SIL", "LOC", "ROT", "HOT", "SAVE", "NFC", "DATA", "ABR", "SOUND"};
+    private final double[] swRingAng = {0, 22, 10};
+    private final float[] swRingVel = {2.0f, -2.8f, 3.6f};
+    private int swDragRing = -1;
+    private double swDragAng;
+    private float swDragMoved;
+    private long lastSwMs;
     private long hudFocusMs = 0, netScanMs = 0;
     private float hudParX = 0f, hudParY = 0f;
     private final java.util.ArrayList<float[]> focusCircs = new java.util.ArrayList<>();
@@ -1715,21 +1727,54 @@ public class GearworksView extends View implements SensorEventListener {
             }
         } else if (hudFocus == 5) {
             refreshSwitchStates();
-            for (int i = 0; i < 8; i++) {
-                float[] bp = bladePt(cx, cy, rMid + band * 0.20f, i * 45f);
-                boolean on = swState(SW_IDS[i]);
-                orbBtn(c, bp[0], bp[1], u * 0.046f, null, "sw:" + SW_IDS[i], accent, on, fp, SW_IDS[i]);
-                hudTextC(c, SW_LABELS[i], bp[0], bp[1] - band * 0.20f - u * 0.030f, u * 0.0135f, fp, on ? 0x7CE88A : 0xBFF2FF);
+            long nowSw = SystemClock.uptimeMillis();
+            float dt = lastSwMs == 0 ? 0 : Math.min(0.05f, (nowSw - lastSwMs) / 1000f);
+            lastSwMs = nowSw;
+            for (int ri = 0; ri < 3; ri++) {
+                if (swDragRing != ri) {
+                    swRingAng[ri] += swRingVel[ri] * dt;
+                    swRingVel[ri] += (SW_RING_VEL[ri] - swRingVel[ri]) * Math.min(1f, dt * 1.2f);
+                    swRingVel[ri] = clamp(swRingVel[ri], -240f, 240f);
+                }
+                float rr = SW_RING_R[ri] * u;
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0026f));
+                pStroke.setColor(Color.argb((int) (120 * fp), Color.red(SW_RING_ACC[ri]), Color.green(SW_RING_ACC[ri]), Color.blue(SW_RING_ACC[ri])));
+                c.drawCircle(cx, cy, rr, pStroke);
+                pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
+                pStroke.setColor(Color.argb((int) (80 * fp), 0xBF, 0xF2, 0xFF));
+                for (int ti = 0; ti < 24; ti++) {
+                    float[] t0 = bladePt(cx, cy, rr - u * 0.006f, ti * 15f);
+                    float[] t1 = bladePt(cx, cy, rr + u * 0.006f, ti * 15f);
+                    c.drawLine(t0[0], t0[1], t1[0], t1[1], pStroke);
+                }
+                int[] slots = SW_RINGS[ri];
+                for (int j = 0; j < slots.length; j++) {
+                    int si = slots[j];
+                    float[] bp = bladePt(cx, cy, rr, (float) swRingAng[ri] + j * (360f / slots.length));
+                    boolean on = swState(SW_IDS[si]);
+                    float br = u * 0.038f;
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(on ? Color.argb((int) (205 * fp), 0x14, 0x4A, 0x2E) : Color.argb((int) (175 * fp), 0x05, 0x14, 0x28));
+                    c.drawCircle(bp[0], bp[1], br, p);
+                    pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0030f));
+                    pStroke.setColor(Color.argb((int) (235 * fp), Color.red(SW_RING_ACC[ri]), Color.green(SW_RING_ACC[ri]), Color.blue(SW_RING_ACC[ri])));
+                    c.drawCircle(bp[0], bp[1], br, pStroke);
+                    drawSwitchGlyph(c, SW_IDS[si], bp[0], bp[1] - u * 0.008f, br * 0.40f, on, fp);
+                    hudTextC(c, SW_SHORT[si], bp[0], bp[1] + u * 0.020f, u * 0.0125f, fp, on ? 0xFFFFFF : 0xBFF2FF);
+                    focusCircs.add(new float[]{bp[0], bp[1], br * 1.18f});
+                    focusActs.add("sw:" + SW_IDS[si]);
+                }
+                float[] np2 = bladePt(cx, cy, rr, 180);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(Color.argb((int) (225 * fp), 0x02, 0x08, 0x18));
+                c.drawCircle(np2[0], np2[1], u * 0.037f, p);
+                pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+                pStroke.setColor(Color.argb((int) (200 * fp), Color.red(SW_RING_ACC[ri]), Color.green(SW_RING_ACC[ri]), Color.blue(SW_RING_ACC[ri])));
+                c.drawCircle(np2[0], np2[1], u * 0.037f, pStroke);
+                hudTextC(c, SW_RING_NAME[ri], np2[0], np2[1] + u * 0.005f, u * 0.0135f, fp, SW_RING_ACC[ri]);
             }
-            for (int i = 0; i < 5; i++) {
-                int si = 8 + i;
-                float[] bp = bladePt(cx, cy, rMid - band * 0.20f, 50 + i * 20f);
-                boolean on = swState(SW_IDS[si]);
-                orbBtn(c, bp[0], bp[1], u * 0.046f, null, "sw:" + SW_IDS[si], accent, on, fp, SW_IDS[si]);
-                hudTextC(c, SW_LABELS[si], bp[0], bp[1] + band * 0.20f + u * 0.036f, u * 0.0135f, fp, on ? 0x7CE88A : 0xBFF2FF);
-            }
-            // arc sliders just outside the ring: bright left, volume right
-            float sr = rIn - u * 0.028f;
+            float sr = u * 0.478f;
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(2f, u * 0.0075f));
             pStroke.setColor(Color.argb((int) (80 * fp), 0xFF, 0xC4, 0x4D));
@@ -1758,7 +1803,7 @@ public class GearworksView extends View implements SensorEventListener {
             String[] caps = {"SET AS HOME", "ALL APPS HUB", hudDim ? "DIM: ON" : "DIM: OFF"};
             for (int i = 0; i < 3; i++) {
                 float bx = cx + (i - 1) * u * 0.17f;
-                float by = cy + rOut + u * 0.078f;
+                float by = cy + u * 0.540f;
                 orbBtn(c, bx, by, u * 0.042f, inc[i], acts[i], accent, acts[i].equals("dim") && hudDim, fp, null);
                 hudTextC(c, caps[i], bx, by + u * 0.042f + u * 0.022f, u * 0.0135f, fp, accent);
             }
@@ -7399,6 +7444,19 @@ public class GearworksView extends View implements SensorEventListener {
                 // v0.49: an open 8-ball menu swallows the touch;
                 // the button tracks its own press for long-press
                 if (eightMenu) return true;
+                // v0.75: a press on a switch-ring band grabs
+                // that ring for a spin
+                swDragRing = -1; swDragMoved = 0;
+                if (fxProg > 0.5f && hudFocus == 5) {
+                    float rrad = (float) Math.hypot(x - ringCx, y - ringCy);
+                    for (int ri = 0; ri < 3; ri++) {
+                        if (Math.abs(rrad - SW_RING_R[ri] * u) < u * 0.050f) {
+                            swDragRing = ri;
+                            swDragAng = Math.toDegrees(Math.atan2(y - ringCy, x - ringCx));
+                            break;
+                        }
+                    }
+                }
                 eightDownMs = 0; eightLongFired = false;
                 if (uiProg > 0.5f && hubProg < 0.3f && eightX > 0
                         && Math.hypot(x - eightX, y - eightY) < u * 0.085f) {
@@ -7446,6 +7504,17 @@ public class GearworksView extends View implements SensorEventListener {
                 return true;
             case MotionEvent.ACTION_MOVE:
                 if (eightMenu) return true;
+                if (swDragRing >= 0) {
+                    double ang = Math.toDegrees(Math.atan2(y - ringCy, x - ringCx));
+                    double d = ang - swDragAng;
+                    while (d > 180) d -= 360;
+                    while (d < -180) d += 360;
+                    swRingAng[swDragRing] += d;
+                    swDragMoved += (float) Math.abs(d);
+                    swRingVel[swDragRing] = swRingVel[swDragRing] * 0.6f + (float) d * 24f;
+                    swDragAng = ang;
+                    return true;
+                }
                 if (eightDownMs > 0 && Math.hypot(x - eightDownX, y - eightDownY) > u * 0.06f) eightDownMs = 0;
                 if (winDrag != null) {
                     float nx = clamp(x - winDragDx, -winDrag.w * 0.4f, W - winDrag.w * 0.6f);
@@ -7511,6 +7580,11 @@ public class GearworksView extends View implements SensorEventListener {
                 return true;
             case MotionEvent.ACTION_UP:
                 touchDown = false;
+                if (swDragRing >= 0) {
+                    boolean wasSpin = swDragMoved > 3f;
+                    swDragRing = -1;
+                    if (wasSpin) { dragging = false; return true; }
+                }
                 if (winResize != null) { saveWinGeom(winResize); winResize = null; dragging = false; return true; }
                 if (winDrag != null) { saveWinGeom(winDrag); winDrag = null; dragging = false; return true; }
                 if (dragSlider >= 0) { dragSlider = -1; dragging = false; return true; }

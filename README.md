@@ -5,6 +5,22 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.75 — SWITCH RINGS
+
+Jeff on the FULL DECK: do it better. The thirteen
+switches now live on three spinning rings, organised by
+type — CONNECT (Wi-Fi, Bluetooth, Hotspot, NFC, teal),
+DEVICE (Torch, Location, Rotation, Auto-Bright, violet),
+SYSTEM (Airplane, Silence, Power Saver, Data Saver,
+Sound, amber) — each ring with its own nameplate badge.
+Neighbouring rings counter-rotate, the inner ring
+fastest, like a gear train. And the rings are yours:
+drag any ring to spin it, flick it and it carries its
+momentum before settling back to cruise; a clean tap on
+a button still toggles its switch. Brightness and volume
+arc sliders move to a slim track just inside the screen
+edges, and SET AS HOME / ALL APPS / DIM ride below.
+
 ## v0.74 — CLOCK & DATE, YOUR CHOICE
 
 Jeff: sometimes you don't want the time staring at you.
