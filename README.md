@@ -5,6 +5,22 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.71 — DEPTH CHARGE
+
+Jeff asked how far the 3D can go. This far, this round:
+every panel and terminal now renders through a real
+perspective warp — the side panels angle away like the
+screens in his references, the CONTROL strip tips like a
+dashboard, and an open terminal tilts against your drag
+before settling almost flat so its buttons stay honest.
+The core becomes a gyroscope: a second counter-tilted
+ring plane and a tall equator ring join the flat rings,
+all still outside the balls. A three-depth dust field
+drifts behind everything (kept out of the centre), and
+every panel gets a glass sheen. Two more working controls:
+CRUISE on/off for the sphere's idle spin in GEAR CONTROL,
+and DIM HUD in the FULL DECK for night use.
+
 ## v0.70 — FULL CONTROL, and the gears breathe
 
 Jeff: control the whole phone from the HUD, terminals
