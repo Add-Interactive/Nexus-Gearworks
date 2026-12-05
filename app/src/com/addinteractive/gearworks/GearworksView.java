@@ -572,6 +572,8 @@ public class GearworksView extends View implements SensorEventListener {
         {"About Phone", Settings.ACTION_DEVICE_INFO_SETTINGS},
         {"Time Tile Colour", "gearworks.TILETIME"},
         {"Date Tile Colour", "gearworks.TILEDATE"},
+        {"Clock Display", "gearworks.CLOCK"},
+        {"Date Display", "gearworks.DATE"},
     };
     // v0.45: user tile colour themes — face stops x6, stack A/B,
     // edge, lit line, text lip, text face. Cycled from the SYS
@@ -585,6 +587,15 @@ public class GearworksView extends View implements SensorEventListener {
     };
     private int tileTime = 0, tileDate = 0;
     private boolean tileLoaded = false;
+    private boolean clockOn = true, dateOn = true, visLoaded = false;
+
+    private void ensureVisPrefs() {
+        if (visLoaded) return;
+        visLoaded = true;
+        clockOn = prefs().getBoolean("clock_on", true);
+        dateOn = prefs().getBoolean("date_on", true);
+    }
+
     private void ensureTilePrefs() {
         if (tileLoaded) return;
         tileLoaded = true;
@@ -885,8 +896,9 @@ public class GearworksView extends View implements SensorEventListener {
             drawGear(c, gears.get(i), (float) Math.toDegrees(gearAngle(i, driver)));
         }
         drawBarrelBridge(c);
-        drawFlipClock(c);
-        drawDateTiles(c);
+        ensureVisPrefs();
+        if (clockOn) drawFlipClock(c);
+        if (dateOn) drawDateTiles(c);
         drawSeconds(c, t);
         drawBalance(c, t);
         drawBatteryTube(c);
@@ -7238,7 +7250,7 @@ public class GearworksView extends View implements SensorEventListener {
             for (int gi = 0; gi < 3; gi++)
                 drawBrassGear(c, dx + dw - u * 0.006f, dTop + dH * (0.28f + gi * 0.22f), u * 0.017f,
                     drawerProgL * 540 + gi * 40, e * drawerProgL);
-            String[][] groups = {{"GEARWORKS", "0", "11", "12"}, {"CONNECT", "2", "3"}, {"DEVICE", "4", "5", "6", "7"}, {"SYSTEM", "1", "8", "9", "10"}};
+            String[][] groups = {{"GEARWORKS", "0", "11", "12", "13", "14"}, {"CONNECT", "2", "3"}, {"DEVICE", "4", "5", "6", "7"}, {"SYSTEM", "1", "8", "9", "10"}};
             float secX = dx + u * 0.020f, secW = dw - u * 0.040f;
             float sy = dTop + titleH + u * 0.016f;
             int itemIdx = 0;
@@ -7679,6 +7691,14 @@ public class GearworksView extends View implements SensorEventListener {
                                             ensureTilePrefs();
                                             tileDate = (tileDate + 1) % TILE_THEMES.length;
                                             prefs().edit().putInt("tile_date", tileDate).apply();
+                                        } else if ("gearworks.CLOCK".equals(SYS_LINKS[drIdxL.get(hi)][1])) {
+                                            ensureVisPrefs();
+                                            clockOn = !clockOn;
+                                            prefs().edit().putBoolean("clock_on", clockOn).apply();
+                                        } else if ("gearworks.DATE".equals(SYS_LINKS[drIdxL.get(hi)][1])) {
+                                            ensureVisPrefs();
+                                            dateOn = !dateOn;
+                                            prefs().edit().putBoolean("date_on", dateOn).apply();
                                         } else {
                                             launch(new Intent(SYS_LINKS[drIdxL.get(hi)][1]));
                                         }

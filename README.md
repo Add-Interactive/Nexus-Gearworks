@@ -5,6 +5,16 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.74 — CLOCK & DATE, YOUR CHOICE
+
+Jeff: sometimes you don't want the time staring at you.
+The SYS drawer (GEARWORKS group, next to the tile colour
+rows) gains Clock Display and Date Display — tap either
+to show or hide it, saved between launches. Hiding both
+leaves the pure machine: gears, dials and the plate, no
+time or date anywhere on the background. The seconds
+ticker stays — it's the dome release dial, not a clock.
+
 ## v0.73 — ON SCREEN
 
 Jeff's screenshot told the story: the blades were sized
