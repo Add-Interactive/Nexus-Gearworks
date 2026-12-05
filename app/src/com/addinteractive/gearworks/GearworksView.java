@@ -1393,7 +1393,7 @@ public class GearworksView extends View implements SensorEventListener {
         c.save();
         c.translate(pox * 0.7f, poy * 0.7f);
         pStroke.setStyle(Paint.Style.STROKE);
-        float[] ringRad = {1.62f, 1.44f, 1.26f};
+        float[] ringRad = {1.24f, 1.13f, 1.02f};
         int[] ringSegs = {12, 18, 10};
         for (int ri = 0; ri < 3; ri++) {
             float r = R * ringRad[ri];
@@ -1407,7 +1407,7 @@ public class GearworksView extends View implements SensorEventListener {
             }
         }
         for (int ri = 0; ri < 2; ri++) {
-            float r = R * (ri == 0 ? 1.50f : 1.34f);
+            float r = R * (ri == 0 ? 1.18f : 1.06f);
             float rot = (float) (t * (ri == 0 ? -7 : 11));
             int segs = ri == 0 ? 14 : 9;
             float sweep = 360f / segs * 0.5f;
@@ -1421,13 +1421,13 @@ public class GearworksView extends View implements SensorEventListener {
         pStroke.setColor(Color.argb((int) (110 * fp), 0xBF, 0xF2, 0xFF));
         for (int si = 0; si < 16; si++) {
             float a0 = (float) (t * -6) + si * 22.5f;
-            c.drawArc(kx - R * 0.71f, ky - R * 1.62f, kx + R * 0.71f, ky + R * 1.62f, a0, 12, false, pStroke);
+            c.drawArc(kx - R * 0.71f, ky - R * 1.45f, kx + R * 0.71f, ky + R * 1.45f, a0, 12, false, pStroke);
         }
         pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
         pStroke.setColor(Color.argb((int) (150 * fp), 0x7F, 0xE8, 0xFF));
         for (int i = 0; i < 60; i++) {
             double a = Math.toRadians(i * 6 + t * 3);
-            float r0 = R * 1.66f, r1 = R * (i % 5 == 0 ? 1.76f : 1.71f);
+            float r0 = R * 1.285f, r1 = R * (i % 5 == 0 ? 1.335f : 1.31f);
             c.drawLine(kx + (float) Math.cos(a) * r0, ky + (float) Math.sin(a) * r0 * 0.44f,
                     kx + (float) Math.cos(a) * r1, ky + (float) Math.sin(a) * r1 * 0.44f, pStroke);
         }
@@ -1435,11 +1435,11 @@ public class GearworksView extends View implements SensorEventListener {
         for (int i = 0; i < 36; i++) {
             double a = i * (Math.PI * 2 / 36) + t * 0.05;
             p.setColor(Color.argb((int) (130 * fp), 0x7F, 0xE8, 0xFF));
-            c.drawCircle(kx + (float) Math.cos(a) * R * 1.92f, ky + (float) Math.sin(a) * R * 1.92f * 0.44f, u * 0.0035f, p);
+            c.drawCircle(kx + (float) Math.cos(a) * R * 1.33f, ky + (float) Math.sin(a) * R * 1.33f * 0.44f, u * 0.0035f, p);
         }
         for (int i = 0; i < 3; i++) {
             double a = t * 0.35 + i * 2.094;
-            float r = R * 1.44f;
+            float r = R * 1.13f;
             float ox = kx + (float) Math.cos(a) * r, oy = ky + (float) Math.sin(a) * r * 0.44f;
             p.setColor(Color.argb((int) (220 * fp), 0xBF, 0xF2, 0xFF));
             c.drawCircle(ox, oy, u * 0.006f, p);
@@ -1450,7 +1450,7 @@ public class GearworksView extends View implements SensorEventListener {
         c.restore();
 
         // ---- the four blades ----
-        bladeR0 = R * 1.74f; bladeR1 = R * 2.46f;
+        bladeR0 = u * 0.345f; bladeR1 = u * 0.470f;
         float band = bladeR1 - bladeR0, rm = (bladeR0 + bladeR1) / 2f;
         float swIn = (1f - open) * 26f;
         float[] angs = {225f, 315f, 135f, 45f};
@@ -1514,7 +1514,7 @@ public class GearworksView extends View implements SensorEventListener {
 
         // ---- the control crescent ----
         if (hudFocus == 0) {
-            cresR0 = R * 2.56f; cresR1 = R * 2.98f;
+            cresR0 = u * 0.415f; cresR1 = u * 0.475f;
             drawBlade(c, kx + pox, ky + poy, cresR0, cresR1, 90f, 56f, 0xD8F6FF, fp, 0f);
             refreshSwitchStates();
             p.setStyle(Paint.Style.FILL);
@@ -1570,8 +1570,8 @@ public class GearworksView extends View implements SensorEventListener {
         arcSliders.clear();
         float fp = fxProg * (hudDim ? 0.55f : 1f);
         float cx = ringCx + hudParX * 1.2f, cy = ringCy + hudParY * 1.2f;
-        float rOut = ringR * (hudFocus == 5 ? 2.52f : 2.38f);
-        float rIn = ringR * 1.30f, rMid = (rIn + rOut) / 2f, band = rOut - rIn;
+        float rOut = u * (hudFocus == 5 ? 0.475f : 0.465f);
+        float rIn = u * 0.300f, rMid = (rIn + rOut) / 2f, band = rOut - rIn;
         int accent = hudFocus == 1 ? 0x7CE88A : hudFocus == 2 ? 0xFFC44D
                 : hudFocus == 3 ? 0x2DD4BF : hudFocus == 5 ? 0xD8F6FF : 0xB18CFF;
         String title = hudFocus == 1 ? "SYS // POWER" : hudFocus == 2 ? "CORE // GEAR CONTROL"
@@ -1717,7 +1717,7 @@ public class GearworksView extends View implements SensorEventListener {
                 hudTextC(c, SW_LABELS[si], bp[0], bp[1] + band * 0.20f + u * 0.036f, u * 0.0135f, fp, on ? 0x7CE88A : 0xBFF2FF);
             }
             // arc sliders just outside the ring: bright left, volume right
-            float sr = rOut + u * 0.030f;
+            float sr = rIn - u * 0.028f;
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(Math.max(2f, u * 0.0075f));
             pStroke.setColor(Color.argb((int) (80 * fp), 0xFF, 0xC4, 0x4D));
@@ -1729,7 +1729,8 @@ public class GearworksView extends View implements SensorEventListener {
             p.setColor(Color.argb((int) (245 * fp), 0xFF, 0xE8, 0xB0));
             c.drawCircle(kp[0], kp[1], u * 0.011f, p);
             arcSliders.add(new float[]{sr, 155f, 205f, 0f});
-            hudTextC(c, "BRIGHT", cx - sr - u * 0.010f, cy + u * 0.010f, u * 0.015f, fp, 0xFFC44D);
+            float[] bl2 = bladePt(cx, cy, sr - u * 0.038f, 180);
+            hudTextC(c, "BRIGHT", bl2[0], bl2[1] + u * 0.005f, u * 0.015f, fp, 0xFFC44D);
             pStroke.setColor(Color.argb((int) (80 * fp), 0x7F, 0xE8, 0xFF));
             c.drawArc(cx - sr, cy - sr, cx + sr, cy + sr, 335, 50, false, pStroke);
             pStroke.setColor(Color.argb((int) (240 * fp), 0x7F, 0xE8, 0xFF));
@@ -1738,7 +1739,8 @@ public class GearworksView extends View implements SensorEventListener {
             p.setColor(Color.argb((int) (245 * fp), 0xBF, 0xF2, 0xFF));
             c.drawCircle(kp2[0], kp2[1], u * 0.011f, p);
             arcSliders.add(new float[]{sr, 335f, 385f, 1f});
-            hudTextC(c, "VOLUME", cx + sr + u * 0.010f, cy + u * 0.010f, u * 0.015f, fp, 0x7FE8FF);
+            float[] vl2 = bladePt(cx, cy, sr - u * 0.038f, 0);
+            hudTextC(c, "VOLUME", vl2[0], vl2[1] + u * 0.005f, u * 0.015f, fp, 0x7FE8FF);
             String[] acts = {"home", "apps", "dim"};
             String[] inc = {"HOME", "APPS", hudDim ? "LIT" : "DIM"};
             String[] caps = {"SET AS HOME", "ALL APPS HUB", hudDim ? "DIM: ON" : "DIM: OFF"};
@@ -7533,7 +7535,7 @@ public class GearworksView extends View implements SensorEventListener {
                                 }
                             }
                             float rad = (float) Math.hypot(x - ringCx, y - ringCy);
-                            if (rad > ringR * 2.75f || rad < ringR * 1.10f) hudFocus = 0;
+                            if (rad > u * 0.52f || rad < ringR * 0.70f) hudFocus = 0;
                             return true;
                         }
                         float dx = x - ringCx, dy = y - ringCy;

@@ -5,6 +5,19 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.73 — ON SCREEN
+
+Jeff's screenshot told the story: the blades were sized
+off the hub radius and the hub is bigger than the math
+assumed — half the console was off the phone. Everything
+in the FX layer is now sized to the screen itself:
+blades ride at 0.345-0.470 of screen width, the CONTROL
+crescent at 0.415-0.475, ring consoles cap at 0.465, and
+the gyroscope rings, tick ring and dotted orbit all pull
+inside the edges too. The brightness/volume arc sliders
+move to the console's inner rim, still clear of the
+gears. Same console, finally all of it visible.
+
 ## v0.72 — THE CONSOLE (FX rebuilt from zero)
 
 Jeff's verdict on the HUD: squares are not a spaceship.
