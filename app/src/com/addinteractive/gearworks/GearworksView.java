@@ -132,17 +132,37 @@ public class GearworksView extends View implements SensorEventListener {
     private double driftBig = 0, driftInner = 0, driftCore = 0;
     private long lastFrameMs = 0;
     private boolean wasUiOpen = false;
-    private static final float[] SPEED_TIERS = {0.4f, 0.7f, 1.0f, 1.7f};  // slower, slow, medium, fast
+    private static final float[] SPEED_TIERS = {0.4f, 0.7f, 1.0f, 1.7f};
+    // v0.69: HUD depth — tier indices, parallax, focus terminal
+    private int tierO = 2, tierI = 2, tierB = 2, tierC = 2;
+    private int hudFocus = 0;
+    private long hudFocusMs = 0, netScanMs = 0;
+    private float hudParX = 0f, hudParY = 0f;
+    private final float[][] hudRects = new float[4][4];
+    private float hudFx, hudFy, hudFw, hudFh;
+    private final java.util.ArrayList<float[]> focusBtns = new java.util.ArrayList<>();
+    private final java.util.ArrayList<String> focusActs = new java.util.ArrayList<>();
+
+    private void shiftTiers(int d) {
+        tierO = Math.max(0, Math.min(3, tierO + d));
+        tierI = Math.max(0, Math.min(3, tierI + d));
+        tierB = Math.max(0, Math.min(3, tierB + d));
+        tierC = Math.max(0, Math.min(3, tierC + d));
+        mulOuter = SPEED_TIERS[tierO]; mulInner = SPEED_TIERS[tierI];
+        mulBig = SPEED_TIERS[tierB]; mulCore = SPEED_TIERS[tierC];
+    }  // slower, slow, medium, fast
 
     private void randomizeBalls() {
         java.util.Random rr = new java.util.Random(SystemClock.uptimeMillis() * 31L + 7919L);
         seedOuter = rr.nextInt(); seedInner = rr.nextInt();
         seedBig = rr.nextInt(); seedCore = rr.nextInt();
         ballN = 0; inN = 0; bigShell = null; coreShell = null;
-        mulOuter = SPEED_TIERS[rr.nextInt(4)];
-        mulInner = SPEED_TIERS[rr.nextInt(4)];
-        mulBig = SPEED_TIERS[rr.nextInt(4)];
-        mulCore = SPEED_TIERS[rr.nextInt(4)];
+        tierO = rr.nextInt(4); tierI = rr.nextInt(4);
+        tierB = rr.nextInt(4); tierC = rr.nextInt(4);
+        mulOuter = SPEED_TIERS[tierO];
+        mulInner = SPEED_TIERS[tierI];
+        mulBig = SPEED_TIERS[tierB];
+        mulCore = SPEED_TIERS[tierC];
     }
     private final float[] fxTapX = new float[6], fxTapY = new float[6];
     private final long[] fxTapMs = new long[6];
@@ -1232,6 +1252,8 @@ public class GearworksView extends View implements SensorEventListener {
 
     private void drawHudPanel(Canvas c, float x, float y, float w, float h, String title, float fp) {
         p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (110 * fp), 0x00, 0x02, 0x06));
+        c.drawRect(x + u * 0.010f, y + u * 0.014f, x + w + u * 0.010f, y + h + u * 0.014f, p);
         p.setColor(Color.argb((int) (64 * fp), 0x06, 0x18, 0x30));
         c.drawRect(x, y, x + w, y + h, p);
         pStroke.setStyle(Paint.Style.STROKE);
@@ -1272,6 +1294,14 @@ public class GearworksView extends View implements SensorEventListener {
         float kx = ringCx, ky = ringCy, R = ringR;
         float fp = fxProg;
         long now = SystemClock.uptimeMillis();
+        // v0.69: depth parallax — layers drift against the drag
+        float ptx = dragging ? clamp((lastTouchX - kx) / W, -1f, 1f) * u * 0.030f : 0f;
+        float pty = dragging ? clamp((lastTouchY - ky) / H, -1f, 1f) * u * 0.030f : 0f;
+        hudParX += (ptx - hudParX) * 0.08f;
+        hudParY += (pty - hudParY) * 0.08f;
+        float pox = hudParX, poy = hudParY;
+        c.save();
+        c.translate(pox * 0.35f, poy * 0.35f);
         // ---- perspective floor grid ----
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
@@ -1286,7 +1316,10 @@ public class GearworksView extends View implements SensorEventListener {
             float spread = 0.3f + 1.3f * f;
             c.drawLine(kx - W * spread, yy, kx + W * spread, yy, pStroke);
         }
+        c.restore();
         // ---- the tilted holographic core ----
+        c.save();
+        c.translate(pox * 0.7f, poy * 0.7f);
         c.save();
         c.translate(kx, ky);
         c.scale(1f, 0.44f);
@@ -1341,9 +1374,11 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawLine(kx + R * 1.55f, ky, kx + R * 2.05f, ky, pStroke);
         c.drawLine(kx, ky - R * 1.05f, kx, ky - R * 0.72f, pStroke);
         c.drawLine(kx, ky + R * 0.72f, kx, ky + R * 1.05f, pStroke);
+        c.restore();
         // ---- panels: real telemetry, HUD style ----
-        float tlX = W * 0.02f, tlY = H * 0.295f, tlW = W * 0.27f, tlH = H * 0.150f;
+        float tlX = W * 0.02f + pox, tlY = H * 0.295f + poy, tlW = W * 0.27f, tlH = H * 0.150f;
         drawHudPanel(c, tlX, tlY, tlW, tlH, "SYS // LIVE", fp);
+        hudRects[0][0] = tlX; hudRects[0][1] = tlY; hudRects[0][2] = tlW; hudRects[0][3] = tlH;
         hudText(c, (battPct >= 0 ? battPct + "%" : "--"), tlX + u * 0.014f, tlY + u * 0.155f, u * 0.068f, fp, 0xFFFFFF);
         hudText(c, "BAT", tlX + u * 0.128f, tlY + u * 0.118f, u * 0.020f, fp, 0x7FE8FF);
         hudBar(c, tlX + u * 0.128f, tlY + u * 0.128f, tlW - u * 0.148f, battPct / 100f, fp);
@@ -1357,9 +1392,21 @@ public class GearworksView extends View implements SensorEventListener {
         hudText(c, storagePct + "%", tlX + u * 0.075f, tlY + u * 0.408f, u * 0.020f, fp, 0xBFF2FF);
         hudBar(c, tlX + u * 0.128f, tlY + u * 0.398f, tlW - u * 0.148f, storagePct / 100f, fp);
         hudText(c, battCharging ? "CHARGING" : "ON BATTERY", tlX + u * 0.014f, tlY + u * 0.475f, u * 0.018f, fp, 0x7FE8FF);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+        pStroke.setColor(Color.argb((int) (170 * fp), 0x7F, 0xE8, 0xFF));
+        float wvY = tlY + u * 0.560f;
+        for (int i = 0; i < 24; i++) {
+            float wx1 = tlX + u * 0.014f + (tlW - u * 0.028f) * i / 24f;
+            float wx2 = tlX + u * 0.014f + (tlW - u * 0.028f) * (i + 1) / 24f;
+            float wy1 = wvY + (float) Math.sin(i * 0.9 + t * 3.1) * u * 0.010f * (battCharging ? 1.6f : 1f);
+            float wy2 = wvY + (float) Math.sin((i + 1) * 0.9 + t * 3.1) * u * 0.010f * (battCharging ? 1.6f : 1f);
+            c.drawLine(wx1, wy1, wx2, wy2, pStroke);
+        }
 
-        float trX = W * 0.71f, trY = H * 0.295f, trW = W * 0.27f, trH = H * 0.150f;
+        float trX = W * 0.71f + pox, trY = H * 0.295f + poy, trW = W * 0.27f, trH = H * 0.150f;
         drawHudPanel(c, trX, trY, trW, trH, "CORE // SYNC", fp);
+        hudRects[1][0] = trX; hudRects[1][1] = trY; hudRects[1][2] = trW; hudRects[1][3] = trH;
         hudText(c, "GEARS 164", trX + u * 0.014f, trY + u * 0.105f, u * 0.024f, fp, 0xFFFFFF);
         hudText(c, "SHELLS 4", trX + u * 0.014f, trY + u * 0.165f, u * 0.020f, fp, 0xBFF2FF);
         hudText(c, "OUT " + tierName(mulOuter), trX + u * 0.014f, trY + u * 0.245f, u * 0.020f, fp, 0xBFF2FF);
@@ -1370,9 +1417,15 @@ public class GearworksView extends View implements SensorEventListener {
         hudText(c, String.format(java.util.Locale.US, "T %02d:%02d:%02d",
                 cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE),
                 cal.get(java.util.Calendar.SECOND)), trX + u * 0.014f, trY + u * 0.435f, u * 0.026f, fp, 0xFFFFFF);
+        for (int gi = 0; gi < 4; gi++) {
+            double clk = gi == 0 ? clkOuter : gi == 1 ? clkInner : gi == 2 ? clkBig : clkCore;
+            drawDomeGear(c, trX + trW - u * 0.034f, trY + u * (0.105f + gi * 0.082f), u * 0.015f,
+                    clk * 24 + gi * 40, fp * 0.9f, gi % 3);
+        }
 
-        float blX = W * 0.02f, blY = H * 0.645f, blW = W * 0.255f, blH = H * 0.145f;
+        float blX = W * 0.02f + pox, blY = H * 0.645f + poy, blW = W * 0.255f, blH = H * 0.145f;
         drawHudPanel(c, blX, blY, blW, blH, "UPLINK // HIST", fp);
+        hudRects[2][0] = blX; hudRects[2][1] = blY; hudRects[2][2] = blW; hudRects[2][3] = blH;
         if (sigHistN > 1) {
             int bars = Math.min(24, sigHistN);
             float bw = (blW - u * 0.028f) / bars;
@@ -1387,19 +1440,23 @@ public class GearworksView extends View implements SensorEventListener {
         }
         hudText(c, (wifiDbm != 999 ? wifiDbm + " dBm" : "NO LINK"), blX + u * 0.014f, blY + u * 0.475f, u * 0.020f, fp, 0xBFF2FF);
 
-        float brX = W * 0.725f, brY = H * 0.645f, brW = W * 0.255f, brH = H * 0.145f;
-        drawHudPanel(c, brX, brY, brW, brH, "POWER // CELL", fp);
-        float gcx = brX + brW / 2f, gcy = brY + u * 0.27f, gr = u * 0.115f;
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeCap(Paint.Cap.ROUND);
-        pStroke.setStrokeWidth(u * 0.010f);
-        pStroke.setColor(Color.argb((int) (60 * fp), 0x7F, 0xE8, 0xFF));
-        c.drawArc(gcx - gr, gcy - gr, gcx + gr, gcy + gr, 135, 270, false, pStroke);
-        pStroke.setColor(Color.argb((int) (235 * fp), 0x7F, 0xE8, 0xFF));
-        c.drawArc(gcx - gr, gcy - gr, gcx + gr, gcy + gr, 135, 270 * clamp(battPct / 100f, 0f, 1f), false, pStroke);
-        pStroke.setStrokeCap(Paint.Cap.BUTT);
-        hudText(c, (battPct >= 0 ? battPct + "%" : "--"), gcx - u * 0.052f, gcy + u * 0.022f, u * 0.034f, fp, 0xFFFFFF);
-        hudText(c, "STORAGE " + storagePct + "%", brX + u * 0.014f, brY + u * 0.475f, u * 0.018f, fp, 0xBFF2FF);
+        float brX = W * 0.725f + pox, brY = H * 0.645f + poy, brW = W * 0.255f, brH = H * 0.145f;
+        drawHudPanel(c, brX, brY, brW, brH, "LAUNCH // BAY", fp);
+        hudRects[3][0] = brX; hudRects[3][1] = brY; hudRects[3][2] = brW; hudRects[3][3] = brH;
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (235 * fp), 0xFF, 0xFF, 0xFF));
+        for (int i = 0; i < 6; i++) {
+            int ai = 6 + i;
+            if (ai >= appEntries.size()) break;
+            AppEntry ae = appEntries.get(ai);
+            if (ae.bmp == null) continue;
+            float cellW = brW / 3f;
+            float ix = brX + cellW * (i % 3) + cellW / 2f;
+            float iy = brY + u * 0.155f + (i / 3) * u * 0.150f + (float) Math.sin(t * 2 + i * 1.3) * u * 0.0025f;
+            float isz = u * 0.052f;
+            c.drawBitmap(ae.bmp, null, new android.graphics.RectF(ix - isz, iy - isz, ix + isz, iy + isz), p);
+        }
+        hudText(c, "TAP FOR FULL BAY", brX + u * 0.014f, brY + u * 0.475f, u * 0.016f, fp, 0x7FE8FF);
 
         hudLink(c, tlX + tlW, tlY + tlH * 0.6f, kx - R * 1.60f, ky - R * 0.30f, t, fp, 0.0);
         hudLink(c, trX, trY + trH * 0.6f, kx + R * 1.60f, ky - R * 0.30f, t, fp, 0.37);
@@ -1442,6 +1499,159 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setStrokeWidth(Math.max(1.5f, u * 0.005f * (1f - age)));
             pStroke.setColor(Color.argb((int) (190 * fp * (1f - age)), 0x9F, 0xE2, 0xFF));
             c.drawCircle(fxTapX[i], fxTapY[i], R * 0.95f * age + u * 0.01f, pStroke);
+        }
+        if (hudFocus > 0) drawHudFocus(c, t);
+    }
+
+    // v0.69: HUD focus terminals — tap a panel and it opens a
+    // working terminal in the foreground layer: real gauges,
+    // real buttons, real app launching
+    private void hudBtn(Canvas c, float x, float y, float w, float h, String label, String act, float fp) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (120 * fp), 0x0E, 0x3A, 0x56));
+        c.drawRect(x, y, x + w, y + h, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+        pStroke.setColor(Color.argb((int) (220 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawRect(x, y, x + w, y + h, pStroke);
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.CENTER);
+        p.setTextSize(u * 0.021f);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (245 * fp), 0xD8, 0xF6, 0xFF));
+        c.drawText(label, x + w / 2f, y + h * 0.66f, p);
+        p.setTextAlign(Paint.Align.LEFT);
+        focusBtns.add(new float[]{x, y, w, h});
+        focusActs.add(act);
+    }
+
+    private void hudAction(String act) {
+        if (act == null) return;
+        if (act.startsWith("app:")) {
+            int ai = Integer.parseInt(act.substring(4));
+            if (ai >= 0 && ai < appEntries.size()) {
+                hudFocus = 0;
+                launch(appEntries.get(ai).launch);
+            }
+            return;
+        }
+        if ((act.equals("b-") || act.equals("b+")) && brightVal < 0) brightVal = 0.5f;
+        switch (act) {
+            case "torch": swAction("torch"); break;
+            case "saver": swAction("pwr"); break;
+            case "b-": applySlider(0, clamp(brightVal - 0.12f, 0.03f, 1f)); break;
+            case "b+": applySlider(0, clamp(brightVal + 0.12f, 0.03f, 1f)); break;
+            case "redeal": randomizeBalls(); break;
+            case "sp-": shiftTiers(-1); break;
+            case "sp+": shiftTiers(1); break;
+            case "wifi": launch(new Intent(Settings.ACTION_WIFI_SETTINGS)); break;
+            case "scan": netScanMs = SystemClock.uptimeMillis(); refreshTelemetry(); break;
+        }
+    }
+
+    private void drawHudFocus(Canvas c, double t) {
+        float fp = fxProg;
+        focusBtns.clear(); focusActs.clear();
+        hudFw = W * 0.80f; hudFh = H * 0.21f;
+        hudFx = (W - hudFw) / 2f + hudParX * 1.4f;
+        hudFy = H * 0.36f + hudParY * 1.4f;
+        float x = hudFx, y = hudFy, w = hudFw, h = hudFh;
+        String title = hudFocus == 1 ? "SYS // POWER" : hudFocus == 2 ? "CORE // GEAR CONTROL"
+                : hudFocus == 3 ? "UPLINK // NETWORK" : "LAUNCH // BAY";
+        drawHudPanel(c, x, y, w, h, title, fp);
+        hudText(c, "X", x + w - u * 0.042f, y + u * 0.026f, u * 0.024f, fp, 0xFFFFFF);
+        long now = SystemClock.uptimeMillis();
+        float openA = clamp((now - hudFocusMs) / 250f, 0f, 1f);
+        if (hudFocus == 1) {
+            drawGaugeRing(c, x + u * 0.14f, y + u * 0.33f, u * 0.115f, battPct / 100f, 0x7FE8FF, fp, t);
+            hudText(c, (battPct >= 0 ? battPct + "%" : "--"), x + u * 0.098f, y + u * 0.345f, u * 0.034f, fp, 0xFFFFFF);
+            float bx = x + u * 0.30f, bw = w - u * 0.36f;
+            hudText(c, "RAM " + (ramPct >= 0 ? ramPct + "%" : "--"), bx, y + u * 0.14f, u * 0.022f, fp, 0xBFF2FF);
+            hudBar(c, bx, y + u * 0.155f, bw, ramPct / 100f, fp);
+            hudText(c, "STORAGE " + storagePct + "%", bx, y + u * 0.235f, u * 0.022f, fp, 0xBFF2FF);
+            hudBar(c, bx, y + u * 0.25f, bw, storagePct / 100f, fp);
+            hudText(c, "VOLT " + (battVoltMv > 0 ? String.format(java.util.Locale.US, "%.2fV", battVoltMv / 1000f) : "--")
+                    + "  TEMP " + (battTempC > 0 ? (battTempC / 10f) + "C" : "--")
+                    + "  " + (battHealth != null ? battHealth : ""), bx, y + u * 0.345f, u * 0.020f, fp, 0xBFF2FF);
+            float bw2 = (w - u * 0.05f) / 4f;
+            hudBtn(c, x + u * 0.014f, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "TORCH", "torch", fp);
+            hudBtn(c, x + u * 0.014f + bw2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "SAVER", "saver", fp);
+            hudBtn(c, x + u * 0.014f + bw2 * 2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "BRIGHT -", "b-", fp);
+            hudBtn(c, x + u * 0.014f + bw2 * 3, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "BRIGHT +", "b+", fp);
+        } else if (hudFocus == 2) {
+            String[] names = {"OUTER", "INNER", "BIG", "CORE"};
+            int[] tiers = {tierO, tierI, tierB, tierC};
+            double[] clks = {clkOuter, clkInner, clkBig, clkCore};
+            for (int i = 0; i < 4; i++) {
+                float ry = y + u * (0.135f + i * 0.105f);
+                drawDomeGear(c, x + u * 0.045f, ry - u * 0.022f, u * 0.026f, clks[i] * 24 + i * 40, fp, i % 3);
+                hudText(c, names[i], x + u * 0.095f, ry, u * 0.024f, fp, 0xFFFFFF);
+                hudText(c, tierName(SPEED_TIERS[tiers[i]]), x + u * 0.24f, ry, u * 0.024f, fp, 0x7FE8FF);
+                for (int sgi = 0; sgi < 4; sgi++) {
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(sgi <= tiers[i] ? Color.argb((int) (230 * fp), 0x7F, 0xE8, 0xFF)
+                            : Color.argb((int) (55 * fp), 0x7F, 0xE8, 0xFF));
+                    c.drawRect(x + u * 0.40f + sgi * u * 0.055f, ry - u * 0.026f,
+                            x + u * 0.40f + sgi * u * 0.055f + u * 0.042f, ry - u * 0.008f, p);
+                }
+            }
+            float bw2 = (w - u * 0.05f) / 3f;
+            hudBtn(c, x + u * 0.014f, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "RE-DEAL", "redeal", fp);
+            hudBtn(c, x + u * 0.014f + bw2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "SPEED -", "sp-", fp);
+            hudBtn(c, x + u * 0.014f + bw2 * 2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "SPEED +", "sp+", fp);
+        } else if (hudFocus == 3) {
+            float gx = x + u * 0.02f, gy = y + u * 0.10f, gw = w - u * 0.04f, gh = u * 0.30f;
+            pStroke.setStyle(Paint.Style.STROKE);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
+            pStroke.setColor(Color.argb((int) (70 * fp), 0x7F, 0xE8, 0xFF));
+            for (int gi = 1; gi < 4; gi++) c.drawLine(gx, gy + gh * gi / 4f, gx + gw, gy + gh * gi / 4f, pStroke);
+            if (sigHistN > 1) {
+                int n = Math.min(48, sigHistN);
+                pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0030f));
+                pStroke.setColor(Color.argb((int) (240 * fp), 0x7F, 0xE8, 0xFF));
+                for (int i = 1; i < n; i++) {
+                    float px1 = gx + gw * (i - 1) / (n - 1f), px2 = gx + gw * i / (n - 1f);
+                    float py1 = gy + gh * (1 - clamp((sigHist[sigHistN - n + i - 1] + 95f) / 55f, 0f, 1f));
+                    float py2 = gy + gh * (1 - clamp((sigHist[sigHistN - n + i] + 95f) / 55f, 0f, 1f));
+                    c.drawLine(px1, py1, px2, py2, pStroke);
+                }
+            }
+            if (now - netScanMs < 1200) {
+                float sx = gx + gw * ((now - netScanMs) / 1200f);
+                pStroke.setColor(Color.argb((int) (200 * fp), 0xFF, 0xFF, 0xFF));
+                c.drawLine(sx, gy, sx, gy + gh, pStroke);
+                hudText(c, "SCANNING", gx, gy + gh + u * 0.048f, u * 0.020f, fp, 0xFFFFFF);
+            }
+            hudText(c, "SSID " + (wifiSsid != null ? wifiSsid : "--"), x + u * 0.02f, y + u * 0.505f, u * 0.020f, fp, 0xBFF2FF);
+            hudText(c, "FREQ " + (wifiFreq > 0 ? wifiFreq + " MHz" : "--") + "  CH " + (wifiChan > 0 ? "" + wifiChan : "--"),
+                    x + u * 0.33f, y + u * 0.505f, u * 0.020f, fp, 0xBFF2FF);
+            hudText(c, "LINK " + (wifiLink > 0 ? wifiLink + " Mbps" : "--") + "  IP " + (wifiIp != null ? wifiIp : "--"),
+                    x + u * 0.02f, y + u * 0.555f, u * 0.020f, fp, 0xBFF2FF);
+            float bw2 = (w - u * 0.05f) / 2f;
+            hudBtn(c, x + u * 0.014f, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "WI-FI SETTINGS", "wifi", fp);
+            hudBtn(c, x + u * 0.014f + bw2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "RESCAN", "scan", fp);
+        } else if (hudFocus == 4) {
+            int cols = 4;
+            float cellW = (w - u * 0.04f) / cols;
+            for (int i = 0; i < 8; i++) {
+                int ai = 6 + i;
+                if (ai >= appEntries.size()) break;
+                AppEntry ae = appEntries.get(ai);
+                float cxp = x + u * 0.02f + cellW * (i % cols);
+                float cyp = y + u * 0.075f + (i / cols) * u * 0.20f;
+                float isz = u * 0.048f * openA;
+                if (ae.bmp != null) {
+                    p.setStyle(Paint.Style.FILL);
+                    p.setColor(Color.argb((int) (240 * fp), 0xFF, 0xFF, 0xFF));
+                    c.drawBitmap(ae.bmp, null, new android.graphics.RectF(
+                            cxp + cellW / 2f - isz, cyp + u * 0.058f - isz,
+                            cxp + cellW / 2f + isz, cyp + u * 0.058f + isz), p);
+                }
+                hudText(c, ae.label != null && ae.label.length() > 9 ? ae.label.substring(0, 9) : ae.label,
+                        cxp + u * 0.010f, cyp + u * 0.145f, u * 0.017f, fp, 0xBFF2FF);
+                focusBtns.add(new float[]{cxp, cyp, cellW, u * 0.175f});
+                focusActs.add("app:" + ai);
+            }
         }
     }
 
@@ -7047,6 +7257,7 @@ public class GearworksView extends View implements SensorEventListener {
         if (!termWins.isEmpty()) { termWins.remove(termWins.size() - 1); releaseSensorsIfUnused(); return true; }
         if (drawerL || drawerR) { drawerL = false; drawerR = false; return true; }
         if (editMode) { editMode = false; return true; }
+        if (hudFocus > 0) { hudFocus = 0; return true; }
         if (fxOn) { fxOn = false; return true; }
         if (hubOpen) { hubOpen = false; pickMode = false; return true; }
         if (uiOpen) { uiOpen = false; return true; }
@@ -7202,6 +7413,36 @@ public class GearworksView extends View implements SensorEventListener {
                         fxTapX[fxTapIdx] = x; fxTapY[fxTapIdx] = y; fxTapMs[fxTapIdx] = now;
                         fxTapIdx = (fxTapIdx + 1) % fxTapMs.length;
                     }
+                    // v0.69: HUD taps — panels open focus terminals,
+                    // focus buttons work, outside tap closes
+                    if (fxProg > 0.5f) {
+                        if (hudFocus > 0) {
+                            if (x >= hudFx + hudFw - u * 0.07f && y >= hudFy && y <= hudFy + u * 0.07f) {
+                                hudFocus = 0;
+                                return true;
+                            }
+                            for (int bi = 0; bi < focusActs.size(); bi++) {
+                                float[] r = focusBtns.get(bi);
+                                if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
+                                    hudAction(focusActs.get(bi));
+                                    return true;
+                                }
+                            }
+                            if (!(x >= hudFx && x <= hudFx + hudFw && y >= hudFy && y <= hudFy + hudFh)) {
+                                hudFocus = 0;
+                            }
+                            return true;
+                        }
+                        for (int pi = 0; pi < 4; pi++) {
+                            float[] r = hudRects[pi];
+                            if (r[2] > 0 && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
+                                hudFocus = pi + 1;
+                                hudFocusMs = now;
+                                if (sfxTick != null) playSfx(sfxTick, 0.5f, 1.1f);
+                                return true;
+                            }
+                        }
+                    }
                     // v0.31: the seconds ticker counts taps — five in a
                     // row release the dome; these taps never reach the
                     // triple-tap hub toggle
@@ -7264,6 +7505,7 @@ public class GearworksView extends View implements SensorEventListener {
                     if (uiProg > 0.5f && hubProg < 0.3f && fxX > 0
                             && Math.hypot(x - fxX, y - fxY) < u * 0.085f) {
                         fxOn = !fxOn;
+                        if (!fxOn) hudFocus = 0;
                         fxPressMs = now;
                         ensureSfx();
                         playSfx(sfxTick, 0.5f, fxOn ? 1.2f : 0.9f);

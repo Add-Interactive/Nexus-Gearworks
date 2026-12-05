@@ -5,6 +5,26 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.69 — HUD DEPTH: the terminals work
+
+The HUD grows layers and every layer does a job. Depth:
+the floor grid, the tilted core, the panels and the focus
+terminal drift at different rates against your drag, and
+every panel casts a shadow. Every panel is alive: SYS has
+a live waveform, CORE spins four mini gears off the balls'
+own clocks, UPLINK charts the real signal, and the old
+power panel is now LAUNCH // BAY with your first apps
+bobbing in it. And every panel is a door: tap one and a
+focus terminal opens in the foreground layer —
+SYS // POWER (gauge, voltage/temp/health, working TORCH /
+POWER SAVER / BRIGHTNESS buttons), CORE // GEAR CONTROL
+(each ball's speed tier with RE-DEAL and SPEED -/+ that
+really re-deal and re-tier the balls), UPLINK // NETWORK
+(full signal graph, SSID/frequency/channel/link/IP,
+RESCAN and Wi-Fi settings) and LAUNCH // BAY (a 4x2 grid
+that really launches your apps). Tap outside, the X, or
+Back to close a terminal; Back again leaves the show.
+
 ## v0.68 — THE HUD
 
 Jeff sent three blue holographic HUD references and asked
