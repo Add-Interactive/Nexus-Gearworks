@@ -5,6 +5,27 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.70 — FULL CONTROL, and the gears breathe
+
+Jeff: control the whole phone from the HUD, terminals
+less plain — and nothing covering the centre gears.
+Centre first: the glow discs are gone, every core ring
+now rides outside the balls, and the motes orbit out past
+them — the four balls sit in clear space. New: a CONTROL
+// DECK strip under the clock with a live dot for every
+switch on the phone; tapping it opens CONTROL // FULL
+DECK — all thirteen real switches as tappable chips
+(Wi-Fi, Bluetooth, Torch, Airplane, Silence, Location,
+Rotation, Hotspot, Power Saver, NFC, Data Saver,
+Auto-Bright, Sound), brightness and volume bars you can
+tap to set or step, plus SET AS HOME and ALL APPS HUB.
+And each terminal gets its own identity now: POWER is
+green with a charging bolt, GEAR CONTROL is brass with a
+ghost gear turning behind the rows, NETWORK is teal with
+radio waves pulsing off its antenna point, LAUNCH is
+violet with glow rings breathing under the icons — the
+small panels carry the same accent colours.
+
 ## v0.69 — HUD DEPTH: the terminals work
 
 The HUD grows layers and every layer does a job. Depth:

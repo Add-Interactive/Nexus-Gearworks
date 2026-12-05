@@ -138,7 +138,9 @@ public class GearworksView extends View implements SensorEventListener {
     private int hudFocus = 0;
     private long hudFocusMs = 0, netScanMs = 0;
     private float hudParX = 0f, hudParY = 0f;
-    private final float[][] hudRects = new float[4][4];
+    private final float[][] hudRects = new float[5][4];
+    private final float[] hudBarB = new float[4];
+    private final float[] hudBarV = new float[4];
     private float hudFx, hudFy, hudFw, hudFh;
     private final java.util.ArrayList<float[]> focusBtns = new java.util.ArrayList<>();
     private final java.util.ArrayList<String> focusActs = new java.util.ArrayList<>();
@@ -1251,6 +1253,10 @@ public class GearworksView extends View implements SensorEventListener {
     }
 
     private void drawHudPanel(Canvas c, float x, float y, float w, float h, String title, float fp) {
+        drawHudPanelA(c, x, y, w, h, title, fp, 0x7FE8FF);
+    }
+
+    private void drawHudPanelA(Canvas c, float x, float y, float w, float h, String title, float fp, int accent) {
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (110 * fp), 0x00, 0x02, 0x06));
         c.drawRect(x + u * 0.010f, y + u * 0.014f, x + w + u * 0.010f, y + h + u * 0.014f, p);
@@ -1258,7 +1264,7 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawRect(x, y, x + w, y + h, p);
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setStrokeWidth(Math.max(1f, u * 0.0020f));
-        pStroke.setColor(Color.argb((int) (170 * fp), 0x7F, 0xE8, 0xFF));
+        pStroke.setColor(Color.argb((int) (170 * fp), Color.red(accent), Color.green(accent), Color.blue(accent)));
         c.drawRect(x, y, x + w, y + h, pStroke);
         float b = u * 0.018f;
         pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0038f));
@@ -1272,7 +1278,7 @@ public class GearworksView extends View implements SensorEventListener {
         p.setColor(Color.argb((int) (90 * fp), 0x0E, 0x3A, 0x56));
         c.drawRect(x + 1, y + 1, x + w - 1, y + u * 0.036f, p);
         hudText(c, title, x + u * 0.012f, y + u * 0.026f, u * 0.022f, fp, 0xD8F6FF);
-        p.setColor(Color.argb((int) (200 * fp), 0x7F, 0xE8, 0xFF));
+        p.setColor(Color.argb((int) (200 * fp), Color.red(accent), Color.green(accent), Color.blue(accent)));
         c.drawRect(x + w - u * 0.030f, y + u * 0.012f, x + w - u * 0.019f, y + u * 0.023f, p);
         c.drawRect(x + w - u * 0.052f, y + u * 0.012f, x + w - u * 0.041f, y + u * 0.023f, p);
     }
@@ -1320,16 +1326,9 @@ public class GearworksView extends View implements SensorEventListener {
         // ---- the tilted holographic core ----
         c.save();
         c.translate(pox * 0.7f, poy * 0.7f);
-        c.save();
-        c.translate(kx, ky);
-        c.scale(1f, 0.44f);
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (24 * fp), 0x3D, 0xC8, 0xFF));
-        c.drawCircle(0, 0, R * 1.30f, p);
-        p.setColor(Color.argb((int) (18 * fp), 0x7F, 0xE8, 0xFF));
-        c.drawCircle(0, 0, R * 1.62f, p);
-        c.restore();
-        float[] ringRad = {1.52f, 1.33f, 1.15f};
+        // v0.70: Jeff — nothing may cover the gears: the glow
+        // discs are gone and every ring rides outside the balls
+        float[] ringRad = {1.62f, 1.44f, 1.26f};
         int[] ringSeg = {12, 18, 10};
         pStroke.setStyle(Paint.Style.STROKE);
         for (int ri = 0; ri < 3; ri++) {
@@ -1360,7 +1359,7 @@ public class GearworksView extends View implements SensorEventListener {
         }
         for (int i = 0; i < 3; i++) {
             double a = t * 0.35 + i * 2.094;
-            float r = R * 1.33f;
+            float r = R * 1.44f;
             float nx = kx + (float) Math.cos(a) * r, ny = ky + (float) Math.sin(a) * r * 0.44f;
             p.setColor(Color.argb((int) (240 * fp), 0xFF, 0xFF, 0xFF));
             c.drawCircle(nx, ny, u * 0.006f, p);
@@ -1375,9 +1374,22 @@ public class GearworksView extends View implements SensorEventListener {
         c.drawLine(kx, ky - R * 1.05f, kx, ky - R * 0.72f, pStroke);
         c.drawLine(kx, ky + R * 0.72f, kx, ky + R * 1.05f, pStroke);
         c.restore();
+        // v0.70: the CONTROL strip — the whole phone at a glance
+        refreshSwitchStates();
+        float stX = W * 0.13f + pox, stY = H * 0.243f + poy, stW = W * 0.74f, stH = H * 0.045f;
+        drawHudPanelA(c, stX, stY, stW, stH, "CONTROL // DECK", fp, 0xD8F6FF);
+        hudRects[4][0] = stX; hudRects[4][1] = stY; hudRects[4][2] = stW; hudRects[4][3] = stH;
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < SW_IDS.length; i++) {
+            boolean on = swState(SW_IDS[i]);
+            p.setColor(on ? Color.argb((int) (240 * fp), 0x7C, 0xE8, 0x8A)
+                    : Color.argb((int) (90 * fp), 0x9A, 0x8C, 0x74));
+            c.drawCircle(stX + stW * 0.315f + i * (stW * 0.0365f), stY + stH / 2f, u * 0.0075f, p);
+        }
+        hudText(c, "FULL CONTROL", stX + stW - u * 0.175f, stY + stH * 0.66f, u * 0.016f, fp, 0xBFF2FF);
         // ---- panels: real telemetry, HUD style ----
         float tlX = W * 0.02f + pox, tlY = H * 0.295f + poy, tlW = W * 0.27f, tlH = H * 0.150f;
-        drawHudPanel(c, tlX, tlY, tlW, tlH, "SYS // LIVE", fp);
+        drawHudPanelA(c, tlX, tlY, tlW, tlH, "SYS // LIVE", fp, 0x7FE8FF);
         hudRects[0][0] = tlX; hudRects[0][1] = tlY; hudRects[0][2] = tlW; hudRects[0][3] = tlH;
         hudText(c, (battPct >= 0 ? battPct + "%" : "--"), tlX + u * 0.014f, tlY + u * 0.155f, u * 0.068f, fp, 0xFFFFFF);
         hudText(c, "BAT", tlX + u * 0.128f, tlY + u * 0.118f, u * 0.020f, fp, 0x7FE8FF);
@@ -1405,7 +1417,7 @@ public class GearworksView extends View implements SensorEventListener {
         }
 
         float trX = W * 0.71f + pox, trY = H * 0.295f + poy, trW = W * 0.27f, trH = H * 0.150f;
-        drawHudPanel(c, trX, trY, trW, trH, "CORE // SYNC", fp);
+        drawHudPanelA(c, trX, trY, trW, trH, "CORE // SYNC", fp, 0xFFC44D);
         hudRects[1][0] = trX; hudRects[1][1] = trY; hudRects[1][2] = trW; hudRects[1][3] = trH;
         hudText(c, "GEARS 164", trX + u * 0.014f, trY + u * 0.105f, u * 0.024f, fp, 0xFFFFFF);
         hudText(c, "SHELLS 4", trX + u * 0.014f, trY + u * 0.165f, u * 0.020f, fp, 0xBFF2FF);
@@ -1424,7 +1436,7 @@ public class GearworksView extends View implements SensorEventListener {
         }
 
         float blX = W * 0.02f + pox, blY = H * 0.645f + poy, blW = W * 0.255f, blH = H * 0.145f;
-        drawHudPanel(c, blX, blY, blW, blH, "UPLINK // HIST", fp);
+        drawHudPanelA(c, blX, blY, blW, blH, "UPLINK // HIST", fp, 0x2DD4BF);
         hudRects[2][0] = blX; hudRects[2][1] = blY; hudRects[2][2] = blW; hudRects[2][3] = blH;
         if (sigHistN > 1) {
             int bars = Math.min(24, sigHistN);
@@ -1441,7 +1453,7 @@ public class GearworksView extends View implements SensorEventListener {
         hudText(c, (wifiDbm != 999 ? wifiDbm + " dBm" : "NO LINK"), blX + u * 0.014f, blY + u * 0.475f, u * 0.020f, fp, 0xBFF2FF);
 
         float brX = W * 0.725f + pox, brY = H * 0.645f + poy, brW = W * 0.255f, brH = H * 0.145f;
-        drawHudPanel(c, brX, brY, brW, brH, "LAUNCH // BAY", fp);
+        drawHudPanelA(c, brX, brY, brW, brH, "LAUNCH // BAY", fp, 0xB18CFF);
         hudRects[3][0] = brX; hudRects[3][1] = brY; hudRects[3][2] = brW; hudRects[3][3] = brH;
         p.setStyle(Paint.Style.FILL);
         p.setColor(Color.argb((int) (235 * fp), 0xFF, 0xFF, 0xFF));
@@ -1466,7 +1478,7 @@ public class GearworksView extends View implements SensorEventListener {
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 26; i++) {
             double ang = i * 2.399963 + t * (0.10 + 0.03 * (i % 5));
-            float rad = R * (0.30f + 0.55f * ((i * 0.37f) % 1f));
+            float rad = R * (0.88f + 0.55f * ((i * 0.37f) % 1f));
             float mx = kx + (float) Math.cos(ang) * rad;
             float my = ky + (float) Math.sin(ang) * rad * 0.92f - (float) ((t * 14 + i * 37) % 60);
             float tw2 = 0.5f + 0.5f * (float) Math.sin(t * 2.2 + i * 1.7);
@@ -1535,7 +1547,9 @@ public class GearworksView extends View implements SensorEventListener {
             }
             return;
         }
+        if (act.startsWith("sw:")) { swAction(act.substring(3)); return; }
         if ((act.equals("b-") || act.equals("b+")) && brightVal < 0) brightVal = 0.5f;
+        if ((act.equals("v-") || act.equals("v+")) && volVal < 0) volVal = 0.5f;
         switch (act) {
             case "torch": swAction("torch"); break;
             case "saver": swAction("pwr"); break;
@@ -1546,19 +1560,25 @@ public class GearworksView extends View implements SensorEventListener {
             case "sp+": shiftTiers(1); break;
             case "wifi": launch(new Intent(Settings.ACTION_WIFI_SETTINGS)); break;
             case "scan": netScanMs = SystemClock.uptimeMillis(); refreshTelemetry(); break;
+            case "v-": applySlider(1, clamp(volVal - 0.12f, 0f, 1f)); break;
+            case "v+": applySlider(1, clamp(volVal + 0.12f, 0f, 1f)); break;
+            case "home": requestSetHome(); break;
+            case "apps": hudFocus = 0; fxOn = false; hubOpen = true; break;
         }
     }
 
     private void drawHudFocus(Canvas c, double t) {
         float fp = fxProg;
         focusBtns.clear(); focusActs.clear();
-        hudFw = W * 0.80f; hudFh = H * 0.21f;
+        hudFw = W * 0.80f; hudFh = hudFocus == 5 ? H * 0.245f : H * 0.21f;
         hudFx = (W - hudFw) / 2f + hudParX * 1.4f;
-        hudFy = H * 0.36f + hudParY * 1.4f;
+        hudFy = (hudFocus == 5 ? H * 0.325f : H * 0.36f) + hudParY * 1.4f;
         float x = hudFx, y = hudFy, w = hudFw, h = hudFh;
         String title = hudFocus == 1 ? "SYS // POWER" : hudFocus == 2 ? "CORE // GEAR CONTROL"
-                : hudFocus == 3 ? "UPLINK // NETWORK" : "LAUNCH // BAY";
-        drawHudPanel(c, x, y, w, h, title, fp);
+                : hudFocus == 3 ? "UPLINK // NETWORK" : hudFocus == 5 ? "CONTROL // FULL DECK" : "LAUNCH // BAY";
+        int accent = hudFocus == 1 ? 0x7CE88A : hudFocus == 2 ? 0xFFC44D
+                : hudFocus == 3 ? 0x2DD4BF : hudFocus == 5 ? 0xD8F6FF : 0xB18CFF;
+        drawHudPanelA(c, x, y, w, h, title, fp, accent);
         hudText(c, "X", x + w - u * 0.042f, y + u * 0.026f, u * 0.024f, fp, 0xFFFFFF);
         long now = SystemClock.uptimeMillis();
         float openA = clamp((now - hudFocusMs) / 250f, 0f, 1f);
@@ -1573,12 +1593,22 @@ public class GearworksView extends View implements SensorEventListener {
             hudText(c, "VOLT " + (battVoltMv > 0 ? String.format(java.util.Locale.US, "%.2fV", battVoltMv / 1000f) : "--")
                     + "  TEMP " + (battTempC > 0 ? (battTempC / 10f) + "C" : "--")
                     + "  " + (battHealth != null ? battHealth : ""), bx, y + u * 0.345f, u * 0.020f, fp, 0xBFF2FF);
+            if (battCharging) {
+                float bx2 = x + u * 0.245f, by2 = y + u * 0.16f;
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1.6f, u * 0.004f));
+                pStroke.setColor(Color.argb((int) (240 * fp), 0xFF, 0xC4, 0x4D));
+                c.drawLine(bx2 + u * 0.014f, by2, bx2, by2 + u * 0.030f, pStroke);
+                c.drawLine(bx2, by2 + u * 0.030f, bx2 + u * 0.012f, by2 + u * 0.030f, pStroke);
+                c.drawLine(bx2 + u * 0.012f, by2 + u * 0.030f, bx2 + u * 0.002f, by2 + u * 0.058f, pStroke);
+            }
             float bw2 = (w - u * 0.05f) / 4f;
             hudBtn(c, x + u * 0.014f, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "TORCH", "torch", fp);
             hudBtn(c, x + u * 0.014f + bw2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "SAVER", "saver", fp);
             hudBtn(c, x + u * 0.014f + bw2 * 2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "BRIGHT -", "b-", fp);
             hudBtn(c, x + u * 0.014f + bw2 * 3, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "BRIGHT +", "b+", fp);
         } else if (hudFocus == 2) {
+            drawDomeGear(c, x + w - u * 0.17f, y + u * 0.34f, u * 0.14f, t * 4, fp * 0.10f, 0);
             String[] names = {"OUTER", "INNER", "BIG", "CORE"};
             int[] tiers = {tierO, tierI, tierB, tierC};
             double[] clks = {clkOuter, clkInner, clkBig, clkCore};
@@ -1605,6 +1635,14 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
             pStroke.setColor(Color.argb((int) (70 * fp), 0x7F, 0xE8, 0xFF));
             for (int gi = 1; gi < 4; gi++) c.drawLine(gx, gy + gh * gi / 4f, gx + gw, gy + gh * gi / 4f, pStroke);
+            for (int k = 0; k < 3; k++) {
+                float ph = (float) ((t * 0.6 + k / 3.0) % 1.0);
+                float rr = u * (0.014f + 0.030f * ph);
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1.2f, u * 0.0028f));
+                pStroke.setColor(Color.argb((int) (200 * (1 - ph) * fp), 0x2D, 0xD4, 0xBF));
+                c.drawArc(x + w - u * 0.075f - rr, y + u * 0.058f - rr, x + w - u * 0.075f + rr, y + u * 0.058f + rr, 180, 90, false, pStroke);
+            }
             if (sigHistN > 1) {
                 int n = Math.min(48, sigHistN);
                 pStroke.setStrokeWidth(Math.max(1.4f, u * 0.0030f));
@@ -1630,6 +1668,44 @@ public class GearworksView extends View implements SensorEventListener {
             float bw2 = (w - u * 0.05f) / 2f;
             hudBtn(c, x + u * 0.014f, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "WI-FI SETTINGS", "wifi", fp);
             hudBtn(c, x + u * 0.014f + bw2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "RESCAN", "scan", fp);
+        } else if (hudFocus == 5) {
+            refreshSwitchStates();
+            int cols = 4;
+            float cw = (w - u * 0.05f) / cols, chh = u * 0.088f;
+            for (int i = 0; i < SW_IDS.length; i++) {
+                float cxp = x + u * 0.014f + (i % cols) * cw;
+                float cyp = y + u * 0.068f + (i / cols) * (chh + u * 0.012f);
+                boolean on = swState(SW_IDS[i]);
+                p.setStyle(Paint.Style.FILL);
+                p.setColor(on ? Color.argb((int) (150 * fp), 0x14, 0x4A, 0x2E)
+                        : Color.argb((int) (90 * fp), 0x2A, 0x1E, 0x14));
+                c.drawRect(cxp, cyp, cxp + cw - u * 0.010f, cyp + chh, p);
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setStrokeWidth(Math.max(1f, u * 0.0018f));
+                pStroke.setColor(Color.argb((int) (170 * fp), on ? 0x7C : 0x8A, on ? 0xE8 : 0x8A, on ? 0x8A : 0x9A));
+                c.drawRect(cxp, cyp, cxp + cw - u * 0.010f, cyp + chh, pStroke);
+                drawSwitchGlyph(c, SW_IDS[i], cxp + u * 0.028f, cyp + chh / 2f, u * 0.019f, on, fp);
+                hudText(c, SW_LABELS[i], cxp + u * 0.054f, cyp + chh * 0.63f, u * 0.017f, fp, on ? 0xFFFFFF : 0xBFF2FF);
+                focusBtns.add(new float[]{cxp, cyp, cw - u * 0.010f, chh});
+                focusActs.add("sw:" + SW_IDS[i]);
+            }
+            float sy1 = y + u * 0.545f, sy2 = y + u * 0.640f;
+            hudText(c, "BRIGHT", x + u * 0.014f, sy1, u * 0.020f, fp, 0xBFF2FF);
+            hudBar(c, x + u * 0.115f, sy1 - u * 0.014f, w - u * 0.30f, brightVal >= 0 ? brightVal : 0.5f, fp);
+            hudBarB[0] = x + u * 0.115f; hudBarB[1] = sy1 - u * 0.024f; hudBarB[2] = w - u * 0.30f; hudBarB[3] = u * 0.038f;
+            hudBtn(c, x + w - u * 0.170f, sy1 - u * 0.034f, u * 0.052f, u * 0.046f, "B-", "b-", fp);
+            hudBtn(c, x + w - u * 0.108f, sy1 - u * 0.034f, u * 0.052f, u * 0.046f, "B+", "b+", fp);
+            hudText(c, "VOLUME", x + u * 0.014f, sy2, u * 0.020f, fp, 0xBFF2FF);
+            hudBar(c, x + u * 0.115f, sy2 - u * 0.014f, w - u * 0.30f, volVal >= 0 ? volVal : 0.5f, fp);
+            hudBarV[0] = x + u * 0.115f; hudBarV[1] = sy2 - u * 0.024f; hudBarV[2] = w - u * 0.30f; hudBarV[3] = u * 0.038f;
+            hudBtn(c, x + w - u * 0.170f, sy2 - u * 0.034f, u * 0.052f, u * 0.046f, "V-", "v-", fp);
+            hudBtn(c, x + w - u * 0.108f, sy2 - u * 0.034f, u * 0.052f, u * 0.046f, "V+", "v+", fp);
+            long up = SystemClock.elapsedRealtime() / 1000;
+            hudText(c, String.format(java.util.Locale.US, "UPTIME %d:%02d:%02d  ·  GEARWORKS HUD", up / 3600, (up / 60) % 60, up % 60),
+                    x + u * 0.014f, y + u * 0.735f, u * 0.018f, fp, 0x7FE8FF);
+            float bw2 = (w - u * 0.05f) / 2f;
+            hudBtn(c, x + u * 0.014f, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "SET AS HOME", "home", fp);
+            hudBtn(c, x + u * 0.014f + bw2, y + h - u * 0.115f, bw2 - u * 0.008f, u * 0.075f, "ALL APPS HUB", "apps", fp);
         } else if (hudFocus == 4) {
             int cols = 4;
             float cellW = (w - u * 0.04f) / cols;
@@ -1643,6 +1719,10 @@ public class GearworksView extends View implements SensorEventListener {
                 if (ae.bmp != null) {
                     p.setStyle(Paint.Style.FILL);
                     p.setColor(Color.argb((int) (240 * fp), 0xFF, 0xFF, 0xFF));
+                    pStroke.setStyle(Paint.Style.STROKE);
+                    pStroke.setStrokeWidth(Math.max(1f, u * 0.0024f));
+                    pStroke.setColor(Color.argb((int) ((120 + 60 * Math.sin(t * 2.4 + i)) * fp), 0xB1, 0x8C, 0xFF));
+                    c.drawCircle(cxp + cellW / 2f, cyp + u * 0.058f, isz * 1.3f, pStroke);
                     c.drawBitmap(ae.bmp, null, new android.graphics.RectF(
                             cxp + cellW / 2f - isz, cyp + u * 0.058f - isz,
                             cxp + cellW / 2f + isz, cyp + u * 0.058f + isz), p);
@@ -7421,6 +7501,16 @@ public class GearworksView extends View implements SensorEventListener {
                                 hudFocus = 0;
                                 return true;
                             }
+                            if (hudFocus == 5) {
+                                if (x >= hudBarB[0] && x <= hudBarB[0] + hudBarB[2] && y >= hudBarB[1] && y <= hudBarB[1] + hudBarB[3]) {
+                                    applySlider(0, clamp((x - hudBarB[0]) / hudBarB[2], 0.03f, 1f));
+                                    return true;
+                                }
+                                if (x >= hudBarV[0] && x <= hudBarV[0] + hudBarV[2] && y >= hudBarV[1] && y <= hudBarV[1] + hudBarV[3]) {
+                                    applySlider(1, clamp((x - hudBarV[0]) / hudBarV[2], 0f, 1f));
+                                    return true;
+                                }
+                            }
                             for (int bi = 0; bi < focusActs.size(); bi++) {
                                 float[] r = focusBtns.get(bi);
                                 if (x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
@@ -7433,7 +7523,7 @@ public class GearworksView extends View implements SensorEventListener {
                             }
                             return true;
                         }
-                        for (int pi = 0; pi < 4; pi++) {
+                        for (int pi = 0; pi < 5; pi++) {
                             float[] r = hudRects[pi];
                             if (r[2] > 0 && x >= r[0] && x <= r[0] + r[2] && y >= r[1] && y <= r[1] + r[3]) {
                                 hudFocus = pi + 1;
