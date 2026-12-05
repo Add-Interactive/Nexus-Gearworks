@@ -5,6 +5,28 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.72 — THE CONSOLE (FX rebuilt from zero)
+
+Jeff's verdict on the HUD: squares are not a spaceship.
+He was right. The whole FX UI is deleted and rebuilt:
+nothing in it is a rectangle now. Four curved BLADES —
+annular sector panels — orbit the hub diagonally: SYS
+(green, battery % big), CORE (brass, gears + dealt
+speeds, a live mini gear), UPLINK (teal, signal history
+as radial bars along the rim), LAUNCH (violet, app icons
+riding the arc). Under them a CONTROL crescent carries a
+live dot for every switch on the phone. Tap a blade and
+it opens as a RING CONSOLE around the gears: POWER is a
+270-degree arc gauge with circular torch/saver/bright
+buttons, GEAR CONTROL puts the four balls' gears on the
+ring, NETWORK becomes a full-circle signal equaliser,
+LAUNCH puts eight apps on the ring, and CONTROL rings
+all thirteen switches as glowing orbs with brightness
+and volume as ARC sliders on the ring's flanks. The
+gyroscope rings, floor grid and dust stay — all circular
+already. Buttons are orbs, sliders are arcs, panels are
+blades.
+
 ## v0.71 — DEPTH CHARGE
 
 Jeff asked how far the 3D can go. This far, this round:
