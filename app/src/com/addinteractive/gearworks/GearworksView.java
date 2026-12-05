@@ -1201,36 +1201,211 @@ public class GearworksView extends View implements SensorEventListener {
         p.setTextAlign(Paint.Align.LEFT);
     }
 
-    // v0.58: SHOWTIME — the hub as a holographic projector.
-    // Light shafts, pulse rings, a radar sweep, rising motes,
-    // two holo panels carrying the phone's REAL telemetry, tap
-    // shockwaves and drag sparks. The pods are faded out while
-    // it runs; dragging still tumbles every gear ball.
+    // v0.68: SHOWTIME becomes THE HUD — Jeff's references: a
+    // tilted 3D holographic core around the gear balls, framed
+    // data panels at the edges carrying the phone's REAL
+    // telemetry, connector pulses and a perspective floor grid.
+    // The pods stay faded; dragging still tumbles every ball.
+    private String tierName(float mul) {
+        return mul <= 0.45f ? "SLOWER" : mul <= 0.8f ? "SLOW" : mul <= 1.2f ? "MED" : "FAST";
+    }
+
+    private void hudBar(Canvas c, float x, float y, float w, float frac, float fp) {
+        int segs = 12, lit = Math.round(segs * clamp(frac, 0f, 1f));
+        float sw = w / segs;
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < segs; i++) {
+            p.setColor(i < lit ? Color.argb((int) (225 * fp), 0x7F, 0xE8, 0xFF)
+                    : Color.argb((int) (55 * fp), 0x7F, 0xE8, 0xFF));
+            c.drawRect(x + i * sw + 1, y, x + (i + 1) * sw - 1, y + u * 0.013f, p);
+        }
+    }
+
+    private void hudText(Canvas c, String s, float x, float y, float size, float fp, int rgb) {
+        p.setTypeface(android.graphics.Typeface.MONOSPACE);
+        p.setTextAlign(Paint.Align.LEFT);
+        p.setTextSize(size);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (240 * fp), Color.red(rgb), Color.green(rgb), Color.blue(rgb)));
+        c.drawText(s, x, y, p);
+    }
+
+    private void drawHudPanel(Canvas c, float x, float y, float w, float h, String title, float fp) {
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (64 * fp), 0x06, 0x18, 0x30));
+        c.drawRect(x, y, x + w, y + h, p);
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0020f));
+        pStroke.setColor(Color.argb((int) (170 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawRect(x, y, x + w, y + h, pStroke);
+        float b = u * 0.018f;
+        pStroke.setStrokeWidth(Math.max(1.6f, u * 0.0038f));
+        pStroke.setColor(Color.argb((int) (245 * fp), 0xBF, 0xF2, 0xFF));
+        float[][] cnr = {{x, y, 1, 1}, {x + w, y, -1, 1}, {x, y + h, 1, -1}, {x + w, y + h, -1, -1}};
+        for (float[] cn : cnr) {
+            c.drawLine(cn[0], cn[1], cn[0] + b * cn[2], cn[1], pStroke);
+            c.drawLine(cn[0], cn[1], cn[0], cn[1] + b * cn[3], pStroke);
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (90 * fp), 0x0E, 0x3A, 0x56));
+        c.drawRect(x + 1, y + 1, x + w - 1, y + u * 0.036f, p);
+        hudText(c, title, x + u * 0.012f, y + u * 0.026f, u * 0.022f, fp, 0xD8F6FF);
+        p.setColor(Color.argb((int) (200 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawRect(x + w - u * 0.030f, y + u * 0.012f, x + w - u * 0.019f, y + u * 0.023f, p);
+        c.drawRect(x + w - u * 0.052f, y + u * 0.012f, x + w - u * 0.041f, y + u * 0.023f, p);
+    }
+
+    private void hudLink(Canvas c, float x1, float y1, float x2, float y2, double t, float fp, double phase) {
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0018f));
+        pStroke.setColor(Color.argb((int) (110 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawLine(x1, y1, x2, y2, pStroke);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (220 * fp), 0xBF, 0xF2, 0xFF));
+        c.drawCircle(x2, y2, u * 0.0045f, p);
+        float f = (float) ((t * 0.22 + phase) % 1.0);
+        p.setColor(Color.argb((int) (245 * fp), 0xFF, 0xFF, 0xFF));
+        c.drawCircle(x1 + (x2 - x1) * f, y1 + (y2 - y1) * f, u * 0.0055f, p);
+    }
+
     private void drawSpectacle(Canvas c, double t) {
         float kx = ringCx, ky = ringCy, R = ringR;
         float fp = fxProg;
         long now = SystemClock.uptimeMillis();
-        p.setStyle(Paint.Style.FILL);
-        Path cone = new Path();
-        cone.moveTo(kx - R * 0.14f, ky);
-        cone.lineTo(kx + R * 0.14f, ky);
-        cone.lineTo(kx + R * 0.85f, ky - R * 1.75f);
-        cone.lineTo(kx - R * 0.85f, ky - R * 1.75f);
-        cone.close();
-        p.setColor(Color.argb((int) (14 * fp), 0x7F, 0xE8, 0xFF));
-        c.drawPath(cone, p);
-        Path core = new Path();
-        core.moveTo(kx - R * 0.06f, ky);
-        core.lineTo(kx + R * 0.06f, ky);
-        core.lineTo(kx + R * 0.38f, ky - R * 1.75f);
-        core.lineTo(kx - R * 0.38f, ky - R * 1.75f);
-        core.close();
-        p.setColor(Color.argb((int) (16 * fp), 0xBF, 0xF2, 0xFF));
-        c.drawPath(core, p);
+        // ---- perspective floor grid ----
         pStroke.setStyle(Paint.Style.STROKE);
-        // v0.64: Jeff — the pulse rings in the centre are out
-        // of the show too; shafts, motes, panels and sparks stay
-        // v0.63: Jeff — the radar sweep is out of the show
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0016f));
+        pStroke.setColor(Color.argb((int) (50 * fp), 0x7F, 0xE8, 0xFF));
+        float gy0 = H * 0.848f;
+        for (int i = 0; i <= 10; i++) {
+            c.drawLine(kx, gy0, W * (-0.3f + i * 0.16f), H * 0.998f, pStroke);
+        }
+        for (int i = 0; i < 6; i++) {
+            float f = i / 5f;
+            float yy = gy0 + (H * 0.998f - gy0) * f * f;
+            float spread = 0.3f + 1.3f * f;
+            c.drawLine(kx - W * spread, yy, kx + W * spread, yy, pStroke);
+        }
+        // ---- the tilted holographic core ----
+        c.save();
+        c.translate(kx, ky);
+        c.scale(1f, 0.44f);
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(Color.argb((int) (24 * fp), 0x3D, 0xC8, 0xFF));
+        c.drawCircle(0, 0, R * 1.30f, p);
+        p.setColor(Color.argb((int) (18 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawCircle(0, 0, R * 1.62f, p);
+        c.restore();
+        float[] ringRad = {1.52f, 1.33f, 1.15f};
+        int[] ringSeg = {12, 18, 10};
+        pStroke.setStyle(Paint.Style.STROKE);
+        for (int ri = 0; ri < 3; ri++) {
+            float r = R * ringRad[ri];
+            float rot = (float) (t * (ri % 2 == 0 ? 9 : -13) * (1 + ri * 0.4));
+            int segs = ringSeg[ri];
+            float sweep = 360f / segs * 0.55f;
+            pStroke.setStrokeWidth(Math.max(1.4f, u * (0.0045f - ri * 0.0011f)));
+            pStroke.setColor(Color.argb((int) ((ri == 1 ? 235 : 180) * fp), ri == 2 ? 0xFF : 0x7F, 0xE8, 0xFF));
+            for (int si = 0; si < segs; si++) {
+                c.drawArc(kx - r, ky - r * 0.44f, kx + r, ky + r * 0.44f, rot + si * (360f / segs), sweep, false, pStroke);
+            }
+        }
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0018f));
+        pStroke.setColor(Color.argb((int) (130 * fp), 0x7F, 0xE8, 0xFF));
+        for (int i = 0; i < 60; i++) {
+            double a = Math.toRadians(i * 6 + t * 3);
+            float r1 = R * 1.66f, r2 = R * (i % 5 == 0 ? 1.76f : 1.71f);
+            c.drawLine(kx + (float) Math.cos(a) * r1, ky + (float) Math.sin(a) * r1 * 0.44f,
+                    kx + (float) Math.cos(a) * r2, ky + (float) Math.sin(a) * r2 * 0.44f, pStroke);
+        }
+        p.setStyle(Paint.Style.FILL);
+        for (int i = 0; i < 36; i++) {
+            double a = i * (Math.PI * 2 / 36) + t * 0.05;
+            float r = R * 1.92f;
+            p.setColor(Color.argb((int) (150 * fp), 0xBF, 0xF2, 0xFF));
+            c.drawCircle(kx + (float) Math.cos(a) * r, ky + (float) Math.sin(a) * r * 0.44f, u * 0.0035f, p);
+        }
+        for (int i = 0; i < 3; i++) {
+            double a = t * 0.35 + i * 2.094;
+            float r = R * 1.33f;
+            float nx = kx + (float) Math.cos(a) * r, ny = ky + (float) Math.sin(a) * r * 0.44f;
+            p.setColor(Color.argb((int) (240 * fp), 0xFF, 0xFF, 0xFF));
+            c.drawCircle(nx, ny, u * 0.006f, p);
+            pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
+            pStroke.setColor(Color.argb((int) (200 * fp), 0x7F, 0xE8, 0xFF));
+            c.drawCircle(nx, ny, u * 0.014f, pStroke);
+        }
+        pStroke.setStrokeWidth(Math.max(1f, u * 0.0014f));
+        pStroke.setColor(Color.argb((int) (60 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawLine(kx - R * 2.05f, ky, kx - R * 1.55f, ky, pStroke);
+        c.drawLine(kx + R * 1.55f, ky, kx + R * 2.05f, ky, pStroke);
+        c.drawLine(kx, ky - R * 1.05f, kx, ky - R * 0.72f, pStroke);
+        c.drawLine(kx, ky + R * 0.72f, kx, ky + R * 1.05f, pStroke);
+        // ---- panels: real telemetry, HUD style ----
+        float tlX = W * 0.02f, tlY = H * 0.295f, tlW = W * 0.27f, tlH = H * 0.150f;
+        drawHudPanel(c, tlX, tlY, tlW, tlH, "SYS // LIVE", fp);
+        hudText(c, (battPct >= 0 ? battPct + "%" : "--"), tlX + u * 0.014f, tlY + u * 0.155f, u * 0.068f, fp, 0xFFFFFF);
+        hudText(c, "BAT", tlX + u * 0.128f, tlY + u * 0.118f, u * 0.020f, fp, 0x7FE8FF);
+        hudBar(c, tlX + u * 0.128f, tlY + u * 0.128f, tlW - u * 0.148f, battPct / 100f, fp);
+        hudText(c, "RAM", tlX + u * 0.014f, tlY + u * 0.228f, u * 0.020f, fp, 0x7FE8FF);
+        hudText(c, (ramPct >= 0 ? ramPct + "%" : "--"), tlX + u * 0.075f, tlY + u * 0.228f, u * 0.020f, fp, 0xBFF2FF);
+        hudBar(c, tlX + u * 0.128f, tlY + u * 0.218f, tlW - u * 0.148f, ramPct / 100f, fp);
+        hudText(c, "WIFI", tlX + u * 0.014f, tlY + u * 0.318f, u * 0.020f, fp, 0x7FE8FF);
+        hudText(c, (wifiDbm != 999 ? wifiDbm + "" : "--"), tlX + u * 0.075f, tlY + u * 0.318f, u * 0.020f, fp, 0xBFF2FF);
+        hudBar(c, tlX + u * 0.128f, tlY + u * 0.308f, tlW - u * 0.148f, wifiDbm != 999 ? (wifiDbm + 95) / 55f : 0f, fp);
+        hudText(c, "STO", tlX + u * 0.014f, tlY + u * 0.408f, u * 0.020f, fp, 0x7FE8FF);
+        hudText(c, storagePct + "%", tlX + u * 0.075f, tlY + u * 0.408f, u * 0.020f, fp, 0xBFF2FF);
+        hudBar(c, tlX + u * 0.128f, tlY + u * 0.398f, tlW - u * 0.148f, storagePct / 100f, fp);
+        hudText(c, battCharging ? "CHARGING" : "ON BATTERY", tlX + u * 0.014f, tlY + u * 0.475f, u * 0.018f, fp, 0x7FE8FF);
+
+        float trX = W * 0.71f, trY = H * 0.295f, trW = W * 0.27f, trH = H * 0.150f;
+        drawHudPanel(c, trX, trY, trW, trH, "CORE // SYNC", fp);
+        hudText(c, "GEARS 164", trX + u * 0.014f, trY + u * 0.105f, u * 0.024f, fp, 0xFFFFFF);
+        hudText(c, "SHELLS 4", trX + u * 0.014f, trY + u * 0.165f, u * 0.020f, fp, 0xBFF2FF);
+        hudText(c, "OUT " + tierName(mulOuter), trX + u * 0.014f, trY + u * 0.245f, u * 0.020f, fp, 0xBFF2FF);
+        hudText(c, "INN " + tierName(mulInner), trX + u * 0.155f, trY + u * 0.245f, u * 0.020f, fp, 0xBFF2FF);
+        hudText(c, "BIG " + tierName(mulBig), trX + u * 0.014f, trY + u * 0.325f, u * 0.020f, fp, 0xBFF2FF);
+        hudText(c, "COR " + tierName(mulCore), trX + u * 0.155f, trY + u * 0.325f, u * 0.020f, fp, 0xBFF2FF);
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        hudText(c, String.format(java.util.Locale.US, "T %02d:%02d:%02d",
+                cal.get(java.util.Calendar.HOUR_OF_DAY), cal.get(java.util.Calendar.MINUTE),
+                cal.get(java.util.Calendar.SECOND)), trX + u * 0.014f, trY + u * 0.435f, u * 0.026f, fp, 0xFFFFFF);
+
+        float blX = W * 0.02f, blY = H * 0.645f, blW = W * 0.255f, blH = H * 0.145f;
+        drawHudPanel(c, blX, blY, blW, blH, "UPLINK // HIST", fp);
+        if (sigHistN > 1) {
+            int bars = Math.min(24, sigHistN);
+            float bw = (blW - u * 0.028f) / bars;
+            p.setStyle(Paint.Style.FILL);
+            for (int i = 0; i < bars; i++) {
+                int v = sigHist[sigHistN - bars + i];
+                float bh = clamp((v + 95f) / 55f, 0.04f, 1f) * u * 0.30f;
+                p.setColor(Color.argb((int) (215 * fp), 0x7F, 0xE8, 0xFF));
+                c.drawRect(blX + u * 0.014f + i * bw + 1, blY + u * 0.40f - bh,
+                        blX + u * 0.014f + (i + 1) * bw - 1, blY + u * 0.40f, p);
+            }
+        }
+        hudText(c, (wifiDbm != 999 ? wifiDbm + " dBm" : "NO LINK"), blX + u * 0.014f, blY + u * 0.475f, u * 0.020f, fp, 0xBFF2FF);
+
+        float brX = W * 0.725f, brY = H * 0.645f, brW = W * 0.255f, brH = H * 0.145f;
+        drawHudPanel(c, brX, brY, brW, brH, "POWER // CELL", fp);
+        float gcx = brX + brW / 2f, gcy = brY + u * 0.27f, gr = u * 0.115f;
+        pStroke.setStyle(Paint.Style.STROKE);
+        pStroke.setStrokeCap(Paint.Cap.ROUND);
+        pStroke.setStrokeWidth(u * 0.010f);
+        pStroke.setColor(Color.argb((int) (60 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawArc(gcx - gr, gcy - gr, gcx + gr, gcy + gr, 135, 270, false, pStroke);
+        pStroke.setColor(Color.argb((int) (235 * fp), 0x7F, 0xE8, 0xFF));
+        c.drawArc(gcx - gr, gcy - gr, gcx + gr, gcy + gr, 135, 270 * clamp(battPct / 100f, 0f, 1f), false, pStroke);
+        pStroke.setStrokeCap(Paint.Cap.BUTT);
+        hudText(c, (battPct >= 0 ? battPct + "%" : "--"), gcx - u * 0.052f, gcy + u * 0.022f, u * 0.034f, fp, 0xFFFFFF);
+        hudText(c, "STORAGE " + storagePct + "%", brX + u * 0.014f, brY + u * 0.475f, u * 0.018f, fp, 0xBFF2FF);
+
+        hudLink(c, tlX + tlW, tlY + tlH * 0.6f, kx - R * 1.60f, ky - R * 0.30f, t, fp, 0.0);
+        hudLink(c, trX, trY + trH * 0.6f, kx + R * 1.60f, ky - R * 0.30f, t, fp, 0.37);
+        hudLink(c, blX + blW, blY + blH * 0.4f, kx - R * 1.60f, ky + R * 0.30f, t, fp, 0.63);
+        hudLink(c, brX, brY + brH * 0.4f, kx + R * 1.60f, ky + R * 0.30f, t, fp, 0.81);
+        // ---- motes, sparks, tap shockwaves ----
         p.setStyle(Paint.Style.FILL);
         for (int i = 0; i < 26; i++) {
             double ang = i * 2.399963 + t * (0.10 + 0.03 * (i % 5));
@@ -1268,55 +1443,6 @@ public class GearworksView extends View implements SensorEventListener {
             pStroke.setColor(Color.argb((int) (190 * fp * (1f - age)), 0x9F, 0xE2, 0xFF));
             c.drawCircle(fxTapX[i], fxTapY[i], R * 0.95f * age + u * 0.01f, pStroke);
         }
-        drawHoloPanel(c, kx - R * 0.98f, ky - R * 0.12f + (float) Math.sin(t * 0.8) * u * 0.006f, R, fp, true);
-        drawHoloPanel(c, kx + R * 0.98f, ky - R * 0.12f + (float) Math.sin(t * 0.8 + 2.1) * u * 0.006f, R, fp, false);
-    }
-
-    private void drawHoloPanel(Canvas c, float cx, float cy, float R, float fp, boolean left) {
-        float pw = R * 0.62f, ph = R * 0.46f;
-        float x0 = cx - pw / 2, y0 = cy - ph / 2;
-        p.setStyle(Paint.Style.FILL);
-        p.setColor(Color.argb((int) (52 * fp), 0x0A, 0x2E, 0x3D));
-        c.drawRect(x0, y0, x0 + pw, y0 + ph, p);
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setStrokeWidth(Math.max(1f, u * 0.0022f));
-        pStroke.setColor(Color.argb((int) (200 * fp), 0x7F, 0xE8, 0xFF));
-        c.drawRect(x0, y0, x0 + pw, y0 + ph, pStroke);
-        float b = u * 0.016f;
-        pStroke.setStrokeWidth(Math.max(1.5f, u * 0.0035f));
-        pStroke.setColor(Color.argb((int) (240 * fp), 0xBF, 0xF2, 0xFF));
-        float[][] cnr = {{x0, y0, 1, 1}, {x0 + pw, y0, -1, 1}, {x0, y0 + ph, 1, -1}, {x0 + pw, y0 + ph, -1, -1}};
-        for (float[] cn : cnr) {
-            c.drawLine(cn[0], cn[1], cn[0] + b * cn[2], cn[1], pStroke);
-            c.drawLine(cn[0], cn[1], cn[0], cn[1] + b * cn[3], pStroke);
-        }
-        p.setStyle(Paint.Style.FILL);
-        p.setTypeface(android.graphics.Typeface.MONOSPACE);
-        p.setTextAlign(Paint.Align.LEFT);
-        p.setTextSize(u * 0.023f);
-        String[] lines;
-        if (left) {
-            lines = new String[]{
-                "SYS // LIVE",
-                "BAT  " + (battPct >= 0 ? battPct + "%" : "--"),
-                "RAM  " + (ramPct >= 0 ? ramPct + "%" : "--"),
-                "WIFI " + (wifiDbm != 999 ? wifiDbm + " dBm" : "--")};
-        } else {
-            java.util.Calendar cal = java.util.Calendar.getInstance();
-            lines = new String[]{
-                "CORE // SYNC",
-                "GEARS 164",
-                "SHELLS 4",
-                String.format(java.util.Locale.US, "T %02d:%02d:%02d",
-                    cal.get(java.util.Calendar.HOUR_OF_DAY),
-                    cal.get(java.util.Calendar.MINUTE),
-                    cal.get(java.util.Calendar.SECOND))};
-        }
-        p.setColor(Color.argb((int) (235 * fp), 0xBF, 0xF2, 0xFF));
-        for (int i = 0; i < lines.length; i++) {
-            c.drawText(lines[i], x0 + u * 0.014f, y0 + ph * (0.24f + i * 0.20f), p);
-        }
-        p.setTypeface(android.graphics.Typeface.DEFAULT);
     }
 
     private void drawEstop(Canvas c) {

@@ -5,6 +5,23 @@ days proved what Gizmo can build and ship to Jeff's phone. This repo
 is the focused build: a new Android home app, **one mode at a time**,
 starting with Gizmo's Space.
 
+## v0.68 — THE HUD
+
+Jeff sent three blue holographic HUD references and asked
+for the FX mode to become a display system like them. It
+is: a tilted 3D holographic core now wraps the gear balls —
+three segmented elliptical rings turning at different
+speeds, a tick ring, a dotted orbit with travelling nodes
+and crosshairs — over a perspective floor grid. Four framed
+panels carry the phone's real telemetry in HUD style:
+SYS // LIVE (big battery percent, BAT/RAM/WIFI/STO meter
+bars, charge state), CORE // SYNC (gear count, each ball's
+dealt speed tier, live clock), UPLINK // HIST (the real
+Wi-Fi signal history as a bar chart) and POWER // CELL (a
+gauge arc + storage). Connector lines run pulses from the
+panels into the core. The old light shafts and small panels
+are gone.
+
 ## v0.67 — the centre gear goes
 
 Jeff spotted it: a lone gear sat at the very centre of the
